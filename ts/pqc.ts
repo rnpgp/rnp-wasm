@@ -1,40 +1,59 @@
 /**
  * ts/pqc.ts
- * PQC algorithm registration. Loaded only in the `rnp-wasm/pqc` subpath.
+ * Post-quantum build variant (`pqc`) helpers.
+ *
+ * The `pqc` variant links librnp with ENABLE_PQC=ON and ENABLE_CRYPTO_REFRESH=ON
+ * against a Botan that carries the ML-KEM, ML-DSA and SLH-DSA modules. It is
+ * emitted as `dist/module-pqc.{js,wasm}`, next to the default variant's
+ * `dist/module.{js,wasm}`, so one build tree can hold both.
  *
  * Usage:
- *   import { initRnpPqc } from "rnp-wasm/pqc";
+ *   import { initRnpPqc } from "@rnpgp/rnp/pqc";
  *   const rnp = await initRnpPqc();
  *
- * This module augments the algorithm registries with post-quantum entries
- * before initializing the WASM module. The actual set of supported algorithms
- * is verified against rnp.supportsFeature at runtime.
+ * The algorithm names themselves live in `PublicKeyAlgorithms`
+ * (ts/registry/algorithm.ts) and resolve in every variant; what the variant
+ * decides is whether the module can use them. Ask the module instead of
+ * guessing from the build:
+ *
+ *   import { isPqcBuild, pqcSupportedAlgorithms } from "@rnpgp/rnp/pqc";
+ *   if (!isPqcBuild(rnp)) throw new Error("post-quantum algorithms unavailable");
+ *
+ * The names and the algorithm code points changed between librnp 0.18.1 and
+ * 0.19.0 (the composites moved to the IETF draft values 30 to 44), so keys and
+ * messages produced by 0.18.x are not readable here and have to be regenerated.
  */
 
-import { initRnp } from "./rnp.js";
-import { PublicKeyAlgorithms } from "./registry/algorithm.js";
+import { initRnp, type Rnp } from "./rnp.js";
+import { PQC_PUBLIC_KEY_ALGORITHM_NAMES } from "./registry/algorithm.js";
 
-let registered = false;
+/** Name of the build variant that carries the post-quantum modules. */
+export const PQC_VARIANT = "pqc" as const;
 
-export function registerPqcAlgorithms(): void {
-  if (registered) return;
-  registered = true;
-
-  // ML-KEM (Kyber successor) — for encryption
-  PublicKeyAlgorithms.register("ML-KEM-768",  "ML-KEM-768",  ["Kyber768"]);
-  PublicKeyAlgorithms.register("ML-KEM-1024", "ML-KEM-1024", ["Kyber1024"]);
-
-  // ML-DSA (Dilithium successor) — for signing
-  PublicKeyAlgorithms.register("ML-DSA-65",  "ML-DSA-65",  ["Dilithium3"]);
-  PublicKeyAlgorithms.register("ML-DSA-87",  "ML-DSA-87",  ["Dilithium5"]);
-
-  // SLH-DSA (SPHINCS+ successor) — hash-based signing
-  PublicKeyAlgorithms.register("SLH-DSA-SHA2-128S", "SLH-DSA-SHA2-128S");
-  PublicKeyAlgorithms.register("SLH-DSA-SHA2-128F", "SLH-DSA-SHA2-128F");
-  PublicKeyAlgorithms.register("SLH-DSA-SHA2-256S", "SLH-DSA-SHA2-256S");
+/**
+ * True when the loaded module has the post-quantum composites.
+ *
+ * ML-KEM-768+X25519 is the only composite librnp compiles in without the
+ * crypto-refresh, so it is the right capability probe for "PQC is here".
+ */
+export function isPqcBuild(rnp: Rnp): boolean {
+  return rnp.supportsFeature("asymmetric", "ML-KEM-768+X25519");
 }
 
-export async function initRnpPqc() {
-  registerPqcAlgorithms();
-  return initRnp();
+/**
+ * The post-quantum algorithm names the loaded module supports, in the order of
+ * `PQC_PUBLIC_KEY_ALGORITHM_NAMES`. Empty for the default variant.
+ */
+export function pqcSupportedAlgorithms(rnp: Rnp): readonly string[] {
+  return PQC_PUBLIC_KEY_ALGORITHM_NAMES.filter((name) =>
+    rnp.supportsFeature("asymmetric", name),
+  );
+}
+
+/**
+ * Loads the `pqc` variant of the WASM module. Same `Rnp` surface as
+ * `initRnp()`, plus the post-quantum algorithms.
+ */
+export function initRnpPqc(): Promise<Rnp> {
+  return initRnp({ variant: PQC_VARIANT });
 }
