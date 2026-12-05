@@ -1,40 +1,40 @@
 {
   "default": {
-    "description": "Standard RFC 9580 OpenPGP build. All Botan modules rnp needs.",
+    "description": "RFC 9580 crypto-refresh build (version 6 keys, X25519/Ed25519/Ed448/X448), no post-quantum algorithms. Output: dist/module.{js,wasm}.",
     "botan_extra_modules": [],
     "rnp_cache_vars": {
       "ENABLE_PQC": "OFF",
-      "ENABLE_CRYPTO_REFRESH": "OFF"
+      "ENABLE_CRYPTO_REFRESH": "ON"
     },
-    "ts_registry_augment": null
+    "ts_entry": null
   },
   "pqc": {
-    "description": "Post-quantum build: ML-KEM, ML-DSA, SLH-DSA via Botan + ENABLE_PQC=ON.",
-    "botan_extra_modules": ["ml_kem", "ml_dsa", "slh_dsa"],
+    "description": "Post-quantum build: the ML-KEM, ML-DSA and SLH-DSA composites of librnp 0.19.0. Needs ENABLE_CRYPTO_REFRESH as well, since librnp only compiles the composites past ML-KEM-768+X25519 under both switches. Output: dist/module-pqc.{js,wasm}.",
+    "botan_extra_modules": ["ml_kem", "ml_dsa", "slh_dsa_sha2", "slh_dsa_shake"],
     "rnp_cache_vars": {
       "ENABLE_PQC": "ON",
-      "ENABLE_CRYPTO_REFRESH": "OFF"
+      "ENABLE_CRYPTO_REFRESH": "ON"
     },
-    "ts_registry_augment": "ts/pqc.ts"
+    "ts_entry": "ts/pqc.ts"
   },
   "brainpool": {
     "description": "Adds Brainpool curves.",
     "botan_extra_modules": ["brainpool"],
     "rnp_cache_vars": {
       "ENABLE_PQC": "OFF",
-      "ENABLE_CRYPTO_REFRESH": "OFF",
+      "ENABLE_CRYPTO_REFRESH": "ON",
       "ENABLE_BRAINPOOL": "ON"
     },
-    "ts_registry_augment": null
+    "ts_entry": null
   },
   "sm": {
     "description": "SM2/SM3/SM4 (Chinese cryptography suite).",
     "botan_extra_modules": [],
     "rnp_cache_vars": {
       "ENABLE_PQC": "OFF",
-      "ENABLE_CRYPTO_REFRESH": "OFF",
+      "ENABLE_CRYPTO_REFRESH": "ON",
       "ENABLE_SM2": "ON"
     },
-    "ts_registry_augment": null
+    "ts_entry": null
   }
 }

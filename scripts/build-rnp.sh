@@ -9,8 +9,12 @@ REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
 
 : "${DEPS_PREFIX:=/opt/rnp-wasm/deps}"
-: "${RNP_BUILD:=/opt/rnp-wasm/build/rnp}"
 : "${VARIANT:=default}"
+# Per-variant build dir so the pqc librnp.a does not clobber the default one.
+VARIANT_SUFFIX=""
+[[ "${VARIANT}" != "default" ]] && VARIANT_SUFFIX="-${VARIANT}"
+: "${RNP_BUILD:=/opt/rnp-wasm/build/rnp${VARIANT_SUFFIX}}"
+: "${BUILD_JOBS:=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 RNP_REF="${RNP_REF:-}"
 RNP_SUBMODULE="third-party/rnp"
 
@@ -26,7 +30,19 @@ if [[ -n "${RNP_REF}" ]]; then
   git -C "${RNP_SUBMODULE}" checkout -q "${RNP_REF}"
 fi
 
-if compgen -G "third-party/patches/*.patch" > /dev/null; then
+# The patch queue is written against the pinned submodule commit. When an
+# override ref is in play (upstream tracker, local experiments) the patches
+# would be applied to a tree they were never written for, and a rejected patch
+# aborts the build before rnp is even configured. That is how the weekly
+# "Upstream tracker: rnp@main build failed" issues were produced: the
+# Botan 3.7 ec_group include patch stopped applying once rnp main added the
+# include itself. So: skip the queue for override refs, and say so loudly.
+if [[ -n "${RNP_REF}" ]]; then
+  if compgen -G "third-party/patches/*.patch" > /dev/null; then
+    echo "==> Skipping rnp patches: they target the pinned commit, not ${RNP_REF}"
+    ls -1 third-party/patches/*.patch
+  fi
+elif compgen -G "third-party/patches/*.patch" > /dev/null; then
   echo "==> Applying rnp patches"
   for p in third-party/patches/*.patch; do
     # Resolve to absolute path — git -C <submodule> interpretS relative patch
@@ -37,6 +53,13 @@ if compgen -G "third-party/patches/*.patch" > /dev/null; then
   done
 fi
 
+# Variant → rnp feature flags. Single source of truth for the values:
+# variants.json / cmake/Variants.cmake.
+#   default: RFC 9580 crypto-refresh (v6 keys, X25519/Ed25519/Ed448), no PQC.
+#   pqc:     crypto-refresh plus the post-quantum composites.
+# ENABLE_CRYPTO_REFRESH must be ON for the pqc variant: librnp only compiles in
+# the composites past ML-KEM-768+X25519 under ENABLE_PQC && ENABLE_CRYPTO_REFRESH
+# (see pubkey_alg_map in rnp src/lib/rnp.cpp).
 case "${VARIANT}" in
   pqc) RNP_ENABLE_PQC=ON;;
   *)   RNP_ENABLE_PQC=OFF;;
@@ -55,7 +78,10 @@ if command -v ninja >/dev/null 2>&1; then GENERATOR="Ninja"; fi
 rm -rf "${RNP_BUILD}"
 mkdir -p "${RNP_BUILD}"
 
-# Note: ENABLE_CRYPTO_REFRESH is experimental; leave OFF for first green build.
+# ENABLE_CRYPTO_REFRESH=ON for every variant: it is what makes librnp generate
+# version 6 keys and compile in PGP_PKA_X25519/ED25519/ED448, and the pqc
+# composites depend on it as well. Pass ENABLE_CRYPTO_REFRESH=OFF to build the
+# pre-RFC-9580 behaviour instead.
 # ENABLE_SM2/AEAD/TWOFISH/BRAINPOOL/IDEA depend on Botan modules being present.
 emcmake cmake -S "${RNP_SUBMODULE}" -B "${RNP_BUILD}" -G "${GENERATOR}" \
   -DCMAKE_BUILD_TYPE=Release \
@@ -73,7 +99,7 @@ emcmake cmake -S "${RNP_SUBMODULE}" -B "${RNP_BUILD}" -G "${GENERATOR}" \
   -DENABLE_SANITIZERS=OFF \
   -DCRYPTO_BACKEND=botan \
   -DBOTAN_ROOT_DIR="${DEPS_PREFIX}" \
-  -DENABLE_CRYPTO_REFRESH=ON \
+  -DENABLE_CRYPTO_REFRESH="${RNP_ENABLE_CRYPTO_REFRESH:-ON}" \
   -DENABLE_PQC="${RNP_ENABLE_PQC}" \
   -DENABLE_SM2=ON \
   -DENABLE_AEAD=ON \
@@ -84,7 +110,7 @@ emcmake cmake -S "${RNP_SUBMODULE}" -B "${RNP_BUILD}" -G "${GENERATOR}" \
   -DDOWNLOAD_GTEST=OFF
 
 # Target name is librnp (outputs librnp.a with OUTPUT_NAME rnp → librnp.a).
-cmake --build "${RNP_BUILD}" -j"$(nproc 2>/dev/null || echo 4)" --target librnp
+cmake --build "${RNP_BUILD}" -j"${BUILD_JOBS}" --target librnp
 
 # Locate the produced archive.
 LIBRNP="$(find "${RNP_BUILD}" -name 'librnp.a' -o -name 'librnp-static.a' | head -1 || true)"
