@@ -26,6 +26,17 @@ jobs:
     name: Build (Docker)
     uses: ./.github/workflows/build.yml
 
+  # Post-quantum variant: librnp with ENABLE_PQC=ON against a Botan that
+  # carries the ML-KEM, ML-DSA and SLH-DSA modules. The same test suite runs
+  # with RNPWASM_VARIANT=pqc so it loads dist/module-pqc.{js,wasm}; the
+  # post-quantum cases in test/node/pqc.test.ts only run in this job.
+  build-pqc:
+    name: Build (Docker, pqc)
+    uses: ./.github/workflows/build.yml
+    with:
+      variant: pqc
+      artifact_name: dist-pqc
+
   test-node:
     name: Test (Node ${{ matrix.node }})
     needs: build
@@ -44,6 +55,27 @@ jobs:
         with: { name: dist, path: dist }
       - run: npm ci
       - run: npm test
+
+  test-node-pqc:
+    name: Test (Node ${{ matrix.node }}, pqc)
+    needs: build-pqc
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - uses: actions/download-artifact@v4
+        with: { name: dist-pqc, path: dist }
+      - run: npm ci
+      - run: npm test
+        env:
+          RNPWASM_VARIANT: pqc
 
   test-browser:
     name: Test (Browser ${{ matrix.browser }})
