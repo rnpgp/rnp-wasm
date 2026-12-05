@@ -24,6 +24,11 @@ on:
         required: false
         default: default
         type: string
+      artifact_name:
+        description: "Name of the uploaded dist artifact (use a distinct name per variant)"
+        required: false
+        default: dist
+        type: string
     outputs:
       wasm_sha:
         value: ${{ jobs.build.outputs.wasm_sha }}
@@ -67,17 +72,34 @@ jobs:
           VARIANT: ${{ inputs.variant }}
         run: docker run --rm --user $(id -u):$(id -g) -v $PWD:/work -e RNP_REF -e VARIANT rnp-wasm:local scripts/build.sh
 
-      - name: Verify the public API is present
+      # Non-default variants are emitted as dist/module-<variant>.{js,wasm}
+      # (VARIANT_SUFFIX in scripts/build-bindings.sh).
+      - name: Compute the module basename
+        id: variant
         run: |
-          for f in dist/index.js dist/index.d.ts dist/module.js dist/module.wasm; do
+          v="${{ inputs.variant || 'default' }}"
+          suffix=""
+          if [[ "$v" != "default" ]]; then suffix="-${v}"; fi
+          echo "suffix=${suffix}" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the public API is present
+        env:
+          SUFFIX: ${{ steps.variant.outputs.suffix }}
+        run: |
+          for f in dist/index.js dist/index.d.ts "dist/module${SUFFIX}.js" "dist/module${SUFFIX}.wasm"; do
             [[ -f "$f" ]] || { echo "missing: $f"; exit 1; }
           done
 
       - name: Hash wasm artifact
         id: hash
+        env:
+          SUFFIX: ${{ steps.variant.outputs.suffix }}
         run: |
-          sha=$(sha256sum dist/module.wasm | awk '{print $1}')
+          sha=$(sha256sum "dist/module${SUFFIX}.wasm" | awk '{print $1}')
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v4
-        with: { name: dist, path: dist/, if-no-files-found: error }
+        with:
+          name: ${{ inputs.artifact_name }}
+          path: dist/
+          if-no-files-found: error
