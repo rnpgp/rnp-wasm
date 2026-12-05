@@ -8,7 +8,7 @@ This document walks the public API by domain. For complete type signatures see t
 import { initRnp } from "@rnpgp/rnp";
 
 const rnp = await initRnp();
-console.log(rnp.versionString());  // e.g. "0.18.1"
+console.log(rnp.versionString());  // e.g. "0.19.0"
 ```
 
 The WASM module is loaded lazily on the first `initRnp()` call. Subsequent calls reuse the same instance.
@@ -158,7 +158,8 @@ Decryption:
 ```typescript
 using dIn = ffi.input(ciphertext);
 using dOut = ffi.output();
-// rnp 0.18.1: one-shot decrypt. For encryption metadata use VerifyOperation.
+// One-shot decrypt; librnp has no op-decrypt API. For encryption metadata use
+// VerifyOperation.
 decrypt(ffi, dIn, dOut);
 const plaintext = dOut.bytes();
 ```
@@ -184,6 +185,37 @@ using op = GenerateOperation.create(ffi, "ECDSA")
   .addUsage("certify");
 const key = op.execute();
 ```
+
+Call `.v6()` before `execute()` for a version 6 key (RFC 9580), in any variant.
+
+## Post-quantum keys (pqc build)
+
+The `pqc` build variant adds the librnp 0.19.0 composites. `GenerateOperation`
+takes their names like any other algorithm; the ML-KEM ones are
+encryption-only, so they go on a subkey:
+
+```typescript
+import { initRnpPqc } from "@rnpgp/rnp/pqc";
+
+const rnp = await initRnpPqc();
+using ffi = rnp.createFfi();
+
+using primaryOp = GenerateOperation.create(ffi, "ML-DSA-65+ED25519")
+  .userId("alice <alice@example.com>")
+  .addUsage("sign")
+  .addUsage("certify");
+const alice = primaryOp.execute();
+
+using subOp = GenerateOperation.createSubkey(ffi, alice, "ML-KEM-768+ECDH-P384")
+  .addUsage("encrypt");
+subOp.execute();
+```
+
+Sign and encrypt then work through the ordinary operations, with no
+post-quantum specific code path. `isPqcBuild(rnp)` and
+`pqcSupportedAlgorithms(rnp)` from the same subpath report what the loaded
+module supports; `PQC_PUBLIC_KEY_ALGORITHM_NAMES` lists the 15 names of
+librnp 0.19.0. `test/node/pqc.test.ts` is the executable reference.
 
 ## Packet inspection
 

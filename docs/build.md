@@ -19,10 +19,12 @@ Output: `dist/module.wasm`, `dist/module.mjs`, `dist/module.js`, `dist/*.d.ts`.
 
 ## What the build does
 
-1. **`scripts/build-deps.sh`** — Builds Botan 3.5.0 under Emscripten with a curated module set. Pulls zlib and bzip2 via `embuilder`. Outputs to `/opt/rnp-wasm/deps/`.
-2. **`scripts/build-rnp.sh`** — Builds rnp (`third-party/rnp`) as a static library with `BUILD_SHARED_LIBS=OFF`, `BUILD_TESTING=OFF`, `CRYPTO_BACKEND=botan`. Outputs `librnp.a`.
+1. **`scripts/build-deps.sh`** — Builds Botan 3.14.1 under Emscripten with an explicit module list, plus the post-quantum modules for the `pqc` variant. Pulls zlib and bzip2 via `embuilder`. Outputs to `/opt/rnp-wasm/deps/`.
+2. **`scripts/build-rnp.sh`** — Builds rnp (`third-party/rnp`) as a static library with `BUILD_SHARED_LIBS=OFF`, `BUILD_TESTING=OFF`, `CRYPTO_BACKEND=botan`, `ENABLE_CRYPTO_REFRESH=ON`, and `ENABLE_PQC=ON` for the `pqc` variant. Outputs `librnp.a`.
 3. **`scripts/build-bindings.sh`** — Compiles `src/cpp/*.cpp` and links with `librnp.a + libbotan-3.a + zlib + bzip2` into a single `.wasm` + `.js` loader.
 4. **`scripts/package.sh`** — Emits TypeScript declarations via `tsc`, copies LICENSE/README, computes SHA-256 checksums.
+
+Pass `BUILD_JOBS=<n>` to cap the parallelism of every compile step, which matters on a shared machine.
 
 ## Local (non-Docker) build
 
@@ -43,15 +45,25 @@ scripts/build.sh --variant brainpool  # Brainpool curves
 scripts/build.sh --variant sm         # SM2 / SM3 / SM4
 ```
 
-Outputs to `dist/module-<variant>.{wasm,mjs}`. The default variant is `default`.
+Outputs to `dist/module-<variant>.{js,wasm}`. The default variant is `default`
+and has no suffix. Both variants can live in one `dist/`, so `npm test` picks
+the module with `RNPWASM_VARIANT`:
+
+```sh
+RNPWASM_VARIANT=pqc npm test          # runs the suite against dist/module-pqc.*
+```
+
+The post-quantum tests in `test/node/pqc.test.ts` run only there, and the
+default build asserts that none of the post-quantum names resolve.
 
 ## Upstream probe (track rnp main)
 
 ```sh
-RNP_REF=origin/main scripts/build.sh --rnp-ref origin/main
+scripts/build.sh --rnp-ref origin/main
 ```
 
-The submodule pointer is not modified; the probe is in-memory only.
+The submodule pointer is not modified; the probe is in-memory only, and the
+patch queue under `third-party/patches/` is skipped for the same reason.
 
 ## Cleaning
 
