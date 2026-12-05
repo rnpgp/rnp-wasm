@@ -20,6 +20,11 @@
       "require": "./dist/index.js",
       "browser": "./dist/index.js"
     },
+    "./pqc": {
+      "types": "./dist/pqc.d.ts",
+      "import": "./dist/pqc.js",
+      "browser": "./dist/pqc.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [
