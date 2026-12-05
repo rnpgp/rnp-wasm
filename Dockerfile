@@ -5,7 +5,9 @@
 # Bumping any ARG here changes the produced .wasm; do so deliberately.
 
 ARG EMSDK_VERSION=3.1.74
-ARG BOTAN_VERSION=3.12.0
+# Botan 3.14.1: PQC floor is 3.10.0, and 3.14 carries the RFC 9881 ML-DSA
+# private key encoding plus the secp521r1 fix that 3.13.0 lacks.
+ARG BOTAN_VERSION=3.14.1
 ARG JSONC_VERSION=0.17
 ARG ZLIB_VERSION=1.3.1
 ARG BZIP2_VERSION=1.0.8

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # scripts/build-bindings.sh
-# Compiles src/cpp/*.cpp + librnp.a + libbotan-3.a → dist/rnp.{wasm,js}.
+# Compiles src/cpp/*.cpp + librnp.a + libbotan-3.a → dist/module[-<variant>[-async]].{wasm,js}.
 
 set -euo pipefail
 
@@ -8,18 +8,20 @@ REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "${REPO_ROOT}"
 
 : "${DEPS_PREFIX:=/opt/rnp-wasm/deps}"
-: "${RNP_BUILD:=/opt/rnp-wasm/build/rnp}"
-: "${BINDINGS_BUILD:=/opt/rnp-wasm/build/bindings}"
 : "${VARIANT:=default}"
+VARIANT_SUFFIX=""
+[[ "${VARIANT}" != "default" ]] && VARIANT_SUFFIX="-${VARIANT}"
+# Per-variant build dirs, so a default build and a pqc build can coexist in one
+# checkout (the pqc librnp.a is configured with ENABLE_PQC=ON).
+: "${RNP_BUILD:=/opt/rnp-wasm/build/rnp${VARIANT_SUFFIX}}"
+: "${BINDINGS_BUILD:=/opt/rnp-wasm/build/bindings${VARIANT_SUFFIX}}"
+: "${BUILD_JOBS:=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 : "${EMSDK_ROOT:=/opt}"
 # Emscripten's emscripten sysroot — where zlib/bzip2 ports live.
 : "${EM_SYSROOT:=${EMSDK_ROOT}/share/emscripten/cache/sysroot}"
 if [[ ! -d "${EM_SYSROOT}" ]]; then
   EM_SYSROOT=$(em-config CACHE 2>/dev/null)/sysroot 2>/dev/null || true
 fi
-
-VARIANT_SUFFIX=""
-[[ "${VARIANT}" != "default" ]] && VARIANT_SUFFIX="-${VARIANT}"
 
 # Asyncify variant: pass -DRNPWASM_ASYNCIFY=ON to cmake and emit as a separate
 # artifact (dist/rnp-async.{js,wasm}). The async variant supports async password
@@ -73,7 +75,7 @@ emcmake cmake -S . -B "${BINDINGS_BUILD}" -G "${GENERATOR}" \
   -DRNPWASM_ASYNCIFY="${ASYNC_CMAKE_FLAG}" \
   -DRNPWASM_OUTPUT_NAME="module${VARIANT_SUFFIX}${ASYNC_SUFFIX}"
 
-cmake --build "${BINDINGS_BUILD}" -j"$(nproc 2>/dev/null || echo 4)"
+cmake --build "${BINDINGS_BUILD}" -j"${BUILD_JOBS}"
 
 # Embind emits .js + .wasm directly to ${CMAKE_SOURCE_DIR}/dist/ via
 # RUNTIME_OUTPUT_DIRECTORY (see cmake/Emscripten.cmake).
@@ -85,17 +87,22 @@ ls -la dist/
 rm -f dist/module*.mjs dist/module*.wasm.map dist/module*.html dist/module*.data
 rm -f dist/rnp*.mjs dist/rnp*.wasm.map dist/rnp*.html dist/rnp*.data
 
-# Generate features snapshot if Node is available.
+# Features snapshot: one per variant, taken from the module that was just
+# linked (dist/features.json for the default variant, dist/features-pqc.json
+# for the pqc one). Loading dist/module.js here would record the default
+# build's features under the pqc variant's name.
+MODULE_BASENAME="module${VARIANT_SUFFIX}${ASYNC_SUFFIX}"
+FEATURES_FILE="features${VARIANT_SUFFIX}.json"
 if command -v node >/dev/null 2>&1; then
-  node --input-type=module -e "
+  MODULE_BASENAME="${MODULE_BASENAME}" FEATURES_FILE="${FEATURES_FILE}" node --input-type=module -e "
     import('node:fs').then(({ writeFileSync }) => {
-      import('./dist/module.js').then(m => {
-        m.default({ locateFile: () => new URL('./dist/module.wasm', import.meta.url).href }).then(mod => {
+      import('./dist/' + process.env.MODULE_BASENAME + '.js').then(m => {
+        m.default({ locateFile: () => new URL('./dist/' + process.env.MODULE_BASENAME + '.wasm', import.meta.url).href }).then(mod => {
           const features = mod.rnpBootstrapFeatures();
-          writeFileSync('./dist/features.json', features);
-          console.log('==> dist/features.json written');
+          writeFileSync('./dist/' + process.env.FEATURES_FILE, features);
+          console.log('==> dist/' + process.env.FEATURES_FILE + ' written');
         }).catch(e => console.warn('features snapshot skipped:', e.message));
-      }).catch(e => console.warn('dist/module.js import failed:', e.message));
+      }).catch(e => console.warn('module import failed:', e.message));
     });
   " 2>/dev/null || true
 fi
