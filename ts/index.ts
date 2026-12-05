@@ -56,7 +56,18 @@ export {
   AeadAlgorithms,
   Curves,
 } from "./registry/algorithm.js";
+export {
+  PQC_PUBLIC_KEY_ALGORITHM_NAMES,
+  PQC_SIGNATURE_ALGORITHM_NAMES,
+  PQC_ENCRYPTION_ALGORITHM_NAMES,
+} from "./registry/algorithm.js";
+export type { PqcPublicKeyAlgorithmName } from "./registry/algorithm.js";
 export { FeatureTypes } from "./registry/feature.js";
+
+// The pqc variant helpers (initRnpPqc, isPqcBuild, pqcSupportedAlgorithms) live
+// in the "@rnpgp/rnp/pqc" subpath, emitted from ts/pqc.ts. Keeping them out of
+// this entry means the default bundle never references dist/module-pqc.js.
+export type { InitOptions, ModuleVariant } from "./wasm-module.js";
 
 export type { PasswordProvider, PasswordContext } from "./providers/password.js";
 export type { KeyProvider, KeyLookupContext } from "./providers/key.js";
