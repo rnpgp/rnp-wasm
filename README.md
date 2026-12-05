@@ -10,7 +10,7 @@
 
 WASM build of [rnp](https://github.com/rnpgp/rnp) (RFC 9580 OpenPGP C++
 library) with idiomatic TypeScript bindings. Built on Emscripten 3.1.74
-+ Botan 3.12.0, runnable in Node.js (≥18.18) and modern browsers
++ Botan 3.14.1, runnable in Node.js (≥18.18) and modern browsers
 (WASM + WebCrypto-agnostic; uses Embind + FinalizationRegistry).
 
 > **Note on naming:** the npm package is `@rnpgp/rnp` (matches the
@@ -24,7 +24,8 @@ library) with idiomatic TypeScript bindings. Built on Emscripten 3.1.74
 
 ## What it does
 
-- Generate, import, export, inspect OpenPGP keys (RSA, ECDSA, EDDSA, X25519)
+- Generate, import, export, inspect OpenPGP keys (RSA, ECDSA, EDDSA, X25519,
+  Ed448/X448, and the post-quantum composites in the `pqc` build)
 - Sign and verify messages (binary, cleartext, detached)
 - Encrypt and decrypt messages (public-key or password-based)
 - Stream bytes in/out via sync callbacks (Asyncify pending)
@@ -210,7 +211,7 @@ Entry point: `initRnp(opts?: InitOptions): Promise<Rnp>`. From there:
 - `SignOperation.create(...).addSignature(...).execute()`
 - `VerifyOperation.create(...).execute()` → `VerifyResult`
 - `EncryptOperation.create(...).addRecipient(...).execute()`
-- `decrypt(ffi, in, out)` — one-shot (rnp 0.18.1 has no op-decrypt API)
+- `decrypt(ffi, in, out)` — one-shot (librnp has no op-decrypt API)
 - `GenerateOperation.rsa(...)` / `.ecdsa(...)` / `.eddsa(...)` / `.createSubkey(...)`
 
 Operations follow TC39 explicit-resource-management — wrap in `using` for
@@ -242,7 +243,67 @@ Curves.lookup("secp256r1");            // → "NIST P-256"
 ```
 
 Build-time feature snapshot at `dist/features.json` (generated from
-`rnp_supported_features`). Use `rnp.features()` to inspect at runtime.
+`rnp_supported_features`; `dist/features-pqc.json` for the pqc variant). Use
+`rnp.features()` to inspect at runtime.
+
+The registries are a naming layer, not a capability layer: every name that
+librnp knows resolves, and `rnp.supportsFeature("asymmetric", name)` says
+whether the loaded module can use it. The post-quantum composites are the
+clearest case — their names resolve in both variants and only the `pqc` build
+supports them. See `PQC_PUBLIC_KEY_ALGORITHM_NAMES` for the list and
+`pqcSupportedAlgorithms(rnp)` in `@rnpgp/rnp/pqc` for the supported subset.
+
+## Post-quantum cryptography
+
+The `pqc` build variant adds the librnp 0.19.0 post-quantum composites:
+`ML-KEM-768+X25519`, `ML-KEM-1024+X448`, `ML-KEM-768+ECDH-P384`,
+`ML-KEM-1024+ECDH-P521`, `ML-KEM-768+ECDH-BP384`, `ML-KEM-1024+ECDH-BP512`
+for encryption, and `ML-DSA-65+ED25519`, `ML-DSA-87+ED448`,
+`ML-DSA-65+ECDSA-P384`, `ML-DSA-87+ECDSA-P521`, `ML-DSA-65+ECDSA-BP384`,
+`ML-DSA-87+ECDSA-BP512`, `SLH-DSA-SHAKE-128f`, `SLH-DSA-SHAKE-128s`,
+`SLH-DSA-SHAKE-256s` for signing. Build it with:
+
+```sh
+scripts/build.sh --variant pqc      # → dist/module-pqc.{js,wasm}
+```
+
+The ML-KEM composites are encryption-only, so they are generated as subkeys
+under a signing primary:
+
+```typescript
+import { GenerateOperation, SignOperation, EncryptOperation, decrypt } from "@rnpgp/rnp";
+import { initRnpPqc } from "@rnpgp/rnp/pqc";
+
+const rnp = await initRnpPqc();
+using ffi = rnp.createFfi();
+
+using primaryOp = GenerateOperation.create(ffi, "ML-DSA-65+ED25519")
+  .userId("alice <alice@example.com>")
+  .addUsage("sign")
+  .addUsage("certify");
+const alice = primaryOp.execute();
+using subOp = GenerateOperation.createSubkey(ffi, alice, "ML-KEM-768+X25519")
+  .addUsage("encrypt");
+subOp.execute();
+
+// Sign with the ML-DSA primary, encrypt to the ML-KEM subkey, decrypt back.
+using recipient = alice.subkeyAt(0);
+```
+
+`initRnp({ variant: "pqc" })` is the equivalent without the subpath import.
+
+`dist/module-pqc.{js,wasm}` exists only in a build that ran `--variant pqc`; the
+release workflow builds the default variant, so the published package does not
+carry it. Until that changes, the post-quantum module is a build-from-source
+artifact.
+Version 6 keys come from `.v6()` on the generate operation, in either variant.
+
+Two things changed since librnp 0.18.1 and invalidate older post-quantum
+material: the composite algorithm names (for example `ML-KEM-768+ECDH-P256`
+became `ML-KEM-768+ECDH-P384`) and their wire code points (the composites now
+occupy 30 to 44). Keys and messages made with 0.18.x post-quantum algorithms
+have to be regenerated, and version 6 signatures over documents are not
+interoperable with 0.18.x in either direction.
 
 ## Build from source
 
@@ -259,7 +320,7 @@ brew install emscripten
 git clone --recursive https://github.com/rnpgp/rnp-wasm.git
 cd rnp-wasm
 npm install
-npm run build           # → dist/rnp.{wasm,js}, features.json
+npm run build           # → dist/module.{wasm,js}, features.json
 npm test
 ```
 
@@ -285,12 +346,13 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" rnp-wasm:local \
 
 `scripts/build.sh` orchestrates three stages:
 
-1. `scripts/build-deps.sh` — Botan 3.12.0 + json-c 0.17 from source via
+1. `scripts/build-deps.sh` — Botan 3.14.1 + json-c 0.17 from source via
    `emconfigure`; zlib + bzip2 via Emscripten ports
-2. `scripts/build-rnp.sh` — rnp 0.18.1 (git submodule) with the
-   `01-botan-3.7-ec_group-include.patch` for Botan 3.7+ compatibility
+2. `scripts/build-rnp.sh` — librnp (git submodule, pinned to `rnpgp/rnp` main)
+   as a static wasm32 library, with `ENABLE_CRYPTO_REFRESH=ON` and
+   `ENABLE_PQC=ON` for the `pqc` variant
 3. `scripts/build-bindings.sh` — Embind C++ bindings + final link to
-   `dist/rnp.{wasm,js}` + `dist/features.json`
+   `dist/module.{wasm,js}` + `dist/features.json`
 
 ### Architecture notes (load-bearing details)
 
@@ -304,7 +366,9 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" rnp-wasm:local \
   corruption. See `cmake/Emscripten.cmake` for the centralized flags.
 - **`ENABLE_CRYPTO_REFRESH=ON`** in `scripts/build-rnp.sh` enables
   `PGP_PKA_X25519` and `PGP_PKA_ED25519` (the Crypto-Refresh variants, as
-  opposed to the legacy EDDSA alias).
+  opposed to the legacy EDDSA alias), version 6 keys, and — together with
+  `ENABLE_PQC=ON` — every post-quantum composite except `ML-KEM-768+X25519`,
+  which librnp compiles in with the PQC switch alone.
 
 ## Testing
 
@@ -330,7 +394,7 @@ rnp-wasm/
 │   └── handle.h         RAII template for rnp opaque handles
 ├── ts/                  TypeScript wrapper (operations, registries, providers)
 ├── third-party/
-│   ├── rnp/             rnp 0.18.1 (git submodule)
+│   ├── rnp/             librnp (git submodule, pinned to rnpgp/rnp main)
 │   └── patches/         Source patches for rnp
 ├── scripts/             build.sh, build-deps.sh, build-rnp.sh, build-bindings.sh
 ├── cmake/               Emscripten.cmake, ImportedLib.cmake
@@ -352,8 +416,10 @@ rnp-wasm/
   `scripts/build.sh --async`. Supports `async` password providers and
   streaming. Excluded from the npm tarball by default (~10 MB); install
   from source or wait for a dedicated `@rnpgp/rnp-async` package.
-- **PQC variant**: Botan build with `--variant pqc` adds ML-KEM, ML-DSA,
-  SLH-DSA modules. See `variants.json`.
+- **Post-quantum variant**: `scripts/build.sh --variant pqc` adds the
+  ML-KEM, ML-DSA and SLH-DSA modules and builds librnp with `ENABLE_PQC=ON`,
+  emitted as `dist/module-pqc.{js,wasm}`. See "Post-quantum cryptography"
+  above and `variants.json`.
 
 ## Release flow
 
