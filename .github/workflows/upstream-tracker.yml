@@ -28,6 +28,9 @@ jobs:
     runs-on: ubuntu-24.04
     needs: probe
     if: always()
+    permissions:
+      contents: read
+      actions: read
     steps:
       - uses: actions/checkout@v4
         with: { submodules: recursive }
@@ -43,10 +46,26 @@ jobs:
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
 
+      # Without this the issue only said "See workflow log for the build
+      # error", which left thirteen weekly issues with no diagnostic in them.
+      - name: Capture the build failure
+        id: failure
+        if: needs.probe.result != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          {
+            echo 'log<<EOF'
+            gh run view "${GITHUB_RUN_ID}" --repo "${GITHUB_REPOSITORY}" --log-failed 2>/dev/null \
+              | sed -E 's/^[^\t]*\t[^\t]*\t[0-9TZ:.-]+ //' | tail -80 || true
+            echo 'EOF'
+          } >> "$GITHUB_OUTPUT"
+
       - name: Render issue body
         if: needs.probe.result != 'success'
         env:
           DRIFT: ${{ steps.drift.outputs.diff }}
+          FAILURE: ${{ steps.failure.outputs.log }}
         run: |
           cat > /tmp/tracker-body.md <<EOF
           The weekly probe against rnp@main failed.
@@ -57,7 +76,13 @@ jobs:
           ${DRIFT}
           \`\`\`
 
-          See workflow log for the build error.
+          ## Build error (tail of the failed step)
+
+          \`\`\`
+          ${FAILURE}
+          \`\`\`
+
+          Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
           EOF
 
       - name: Open or update tracking issue
