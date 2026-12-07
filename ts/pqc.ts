@@ -20,8 +20,9 @@
  *   if (!isPqcBuild(rnp)) throw new Error("post-quantum algorithms unavailable");
  *
  * The names and the algorithm code points changed between librnp 0.18.1 and
- * 0.19.0 (the composites moved to the IETF draft values 30 to 44), so keys and
- * messages produced by 0.18.x are not readable here and have to be regenerated.
+ * 0.19.0: RFC 9980 assigns 30 to 36, and 37 to 44 belong to the
+ * draft-ietf-openpgp-nist-bp-comp Internet-Draft. Keys and messages produced by
+ * 0.18.x are not readable here and have to be regenerated.
  */
 
 import { initRnp, type Rnp } from "./rnp.js";
