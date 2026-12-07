@@ -20,7 +20,7 @@ Output: `dist/module.wasm`, `dist/module.mjs`, `dist/module.js`, `dist/*.d.ts`.
 ## What the build does
 
 1. **`scripts/build-deps.sh`** — Builds Botan 3.14.1 under Emscripten with an explicit module list, plus the post-quantum modules for the `pqc` variant. Pulls zlib and bzip2 via `embuilder`. Outputs to `/opt/rnp-wasm/deps/`.
-2. **`scripts/build-rnp.sh`** — Builds rnp (`third-party/rnp`) as a static library with `BUILD_SHARED_LIBS=OFF`, `BUILD_TESTING=OFF`, `CRYPTO_BACKEND=botan`, `ENABLE_CRYPTO_REFRESH=ON`, and `ENABLE_PQC=ON` for the `pqc` variant. Outputs `librnp.a`.
+2. **`scripts/build-rnp.sh`** — Builds rnp (`third-party/rnp`) as a static library with `BUILD_SHARED_LIBS=OFF`, `BUILD_TESTING=OFF`, `CRYPTO_BACKEND=botan`, `ENABLE_CRYPTO_REFRESH=ON`, and `ENABLE_PQC=ON` for the `pqc` variant. The default variant passes `ENABLE_PQC=OFF` explicitly: librnp 0.19.0 defaults it to `Auto`, and its Botan module list is additive, so `Auto` would enable post-quantum algorithms in the default build too. Outputs `librnp.a`.
 3. **`scripts/build-bindings.sh`** — Compiles `src/cpp/*.cpp` and links with `librnp.a + libbotan-3.a + zlib + bzip2` into a single `.wasm` + `.js` loader.
 4. **`scripts/package.sh`** — Emits TypeScript declarations via `tsc`, copies LICENSE/README, computes SHA-256 checksums.
 

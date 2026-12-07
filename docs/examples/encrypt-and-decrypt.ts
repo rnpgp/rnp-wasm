@@ -37,7 +37,7 @@ async function main() {
   recipient.unlock("bob's passphrase");
   using dIn = ffi.input(ciphertext);
   using dOut = ffi.output();
-  // rnp 0.18.1: one-shot decrypt (no recipients/symenc metadata).
+  // One-shot decrypt (librnp has no op-decrypt API, so no recipients/symenc metadata).
   decrypt(ffi, dIn, dOut);
   console.log("plaintext matches:", new TextDecoder().decode(dOut.bytes()) === "top secret");
   recipient.destroy();
