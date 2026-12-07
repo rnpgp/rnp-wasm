@@ -16,7 +16,10 @@ set(RNPWASM_VARIANTS
   sm
 )
 
-set(VARIANT_default_rnp "ENABLE_CRYPTO_REFRESH=ON")
+# librnp 0.19.0 defaults ENABLE_PQC to Auto, and Botan's module list is
+# additive, so every non-pqc variant has to pass OFF explicitly or it would
+# pick up the post-quantum composites halfway.
+set(VARIANT_default_rnp "ENABLE_PQC=OFF;ENABLE_CRYPTO_REFRESH=ON")
 set(VARIANT_default_botan "")
 
 # librnp resolves ENABLE_PQC against the Botan features ML_KEM, ML_DSA,
@@ -26,10 +29,10 @@ set(VARIANT_default_botan "")
 set(VARIANT_pqc_rnp "ENABLE_PQC=ON;ENABLE_CRYPTO_REFRESH=ON")
 set(VARIANT_pqc_botan "ml_kem ml_dsa slh_dsa_sha2 slh_dsa_shake")
 
-set(VARIANT_brainpool_rnp "ENABLE_BRAINPOOL=ON;ENABLE_CRYPTO_REFRESH=ON")
+set(VARIANT_brainpool_rnp "ENABLE_PQC=OFF;ENABLE_BRAINPOOL=ON;ENABLE_CRYPTO_REFRESH=ON")
 set(VARIANT_brainpool_botan "brainpool")
 
-set(VARIANT_sm_rnp "ENABLE_SM2=ON;ENABLE_CRYPTO_REFRESH=ON")
+set(VARIANT_sm_rnp "ENABLE_PQC=OFF;ENABLE_SM2=ON;ENABLE_CRYPTO_REFRESH=ON")
 set(VARIANT_sm_botan "")  # SM modules already in default set
 
 # Reject unknown variant names early.
