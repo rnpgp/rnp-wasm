@@ -5,10 +5,13 @@ Vendored upstream sources used by the rnp-wasm build.
 ## `rnp/` (git submodule)
 
 - **Source:** https://github.com/rnpgp/rnp
-- **Pinned at:** `db6ec5ae32de2de551dfb512f8c18e4d5eb7603e` (rnp `main`, which
-  carries the librnp 0.19.0 work: the post-quantum composites with the IETF
-  draft code points, the RFC 9580 crypto-refresh and the version 6 signature
-  salt fix). Move to the `v0.19.0` tag once it exists.
+- **Pinned at:** the commit recorded by the `third-party/rnp` gitlink
+  (`git submodule status` prints it). It is rnp `main`, which carries the
+  librnp 0.19.0 work: the post-quantum composites with the code points of
+  RFC 9980 and `draft-ietf-openpgp-nist-bp-comp`, the RFC 9580 crypto-refresh,
+  the version 6 signature salt fix and the armor trailer fix. Moving to the
+  release tag is a one-line change: `git -C third-party/rnp checkout
+  v0.19.0-rc.1 && git add third-party/rnp`.
 - **License:** BSD-2-Clause (see `rnp/LICENSE.md` after checkout)
 
 ### Initialize
