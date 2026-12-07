@@ -69,6 +69,61 @@ export const PQC_PUBLIC_KEY_ALGORITHM_NAMES = [
 
 export type PqcPublicKeyAlgorithmName = (typeof PQC_PUBLIC_KEY_ALGORITHM_NAMES)[number];
 
+/**
+ * Public key algorithm code points of the composites, from
+ * `include/repgp/repgp_def.h` in librnp 0.19.0.
+ *
+ * RFC 9980 assigns code points 30 to 36 only. Code points 37 to 44 are the
+ * values of the Internet-Draft `draft-ietf-openpgp-nist-bp-comp`; they are not
+ * RFC 9980. librnp 0.18.x wrote these algorithms with provisional values 105
+ * to 119 and does not recognise the 0.19.0 ones, so post-quantum keys from
+ * 0.18.x have to be generated again.
+ */
+export const PQC_PUBLIC_KEY_ALGORITHM_CODE_POINTS = {
+  "ML-DSA-65+ED25519": 30,
+  "ML-DSA-87+ED448": 31,
+  "SLH-DSA-SHAKE-128s": 32,
+  "SLH-DSA-SHAKE-128f": 33,
+  "SLH-DSA-SHAKE-256s": 34,
+  "ML-KEM-768+X25519": 35,
+  "ML-KEM-1024+X448": 36,
+  // draft-ietf-openpgp-nist-bp-comp, not RFC 9980.
+  "ML-KEM-768+ECDH-P384": 37,
+  "ML-KEM-1024+ECDH-P521": 38,
+  "ML-KEM-768+ECDH-BP384": 39,
+  "ML-KEM-1024+ECDH-BP512": 40,
+  "ML-DSA-65+ECDSA-P384": 41,
+  "ML-DSA-87+ECDSA-P521": 42,
+  "ML-DSA-65+ECDSA-BP384": 43,
+  "ML-DSA-87+ECDSA-BP512": 44,
+} as const satisfies Record<PqcPublicKeyAlgorithmName, number>;
+
+/** The composite names whose code points are assigned by RFC 9980 (30 to 36). */
+export const PQC_RFC9980_ALGORITHM_NAMES = [
+  "ML-DSA-65+ED25519",
+  "ML-DSA-87+ED448",
+  "SLH-DSA-SHAKE-128s",
+  "SLH-DSA-SHAKE-128f",
+  "SLH-DSA-SHAKE-256s",
+  "ML-KEM-768+X25519",
+  "ML-KEM-1024+X448",
+] as const;
+
+/**
+ * The composite names whose code points come from the Internet-Draft
+ * `draft-ietf-openpgp-nist-bp-comp` (37 to 44), not from RFC 9980.
+ */
+export const PQC_NIST_BP_COMP_DRAFT_ALGORITHM_NAMES = [
+  "ML-KEM-768+ECDH-P384",
+  "ML-KEM-1024+ECDH-P521",
+  "ML-KEM-768+ECDH-BP384",
+  "ML-KEM-1024+ECDH-BP512",
+  "ML-DSA-65+ECDSA-P384",
+  "ML-DSA-87+ECDSA-P521",
+  "ML-DSA-65+ECDSA-BP384",
+  "ML-DSA-87+ECDSA-BP512",
+] as const;
+
 /** The post-quantum names that can sign (and so may be used as a primary key). */
 export const PQC_SIGNATURE_ALGORITHM_NAMES = [
   "ML-DSA-65+ED25519",
@@ -164,5 +219,6 @@ Curves.register("brainpoolP384r1", "brainpoolP384r1", ["brainpoolP384"]);
 Curves.register("brainpoolP512r1", "brainpoolP512r1", ["brainpoolP512"]);
 Curves.register("Ed25519", "Ed25519", ["ed25519"]);
 Curves.register("Curve25519", "Curve25519", ["curve25519", "cv25519", "X25519"]);
+Curves.register("Curve448", "Curve448", ["curve448", "X448"]);
 Curves.register("secp256k1", "secp256k1", ["secp256k1"]);
 Curves.register("SM2 P-256", "SM2 P-256", ["sm2p256v1"]);
