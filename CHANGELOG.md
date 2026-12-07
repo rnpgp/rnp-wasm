@@ -8,6 +8,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This file is manually maintained. Releases are cut via
 `.github/workflows/release.yml` (tag push or Actions UI).
 
+## [0.2.0] - 2026-12-07
+
+librnp 0.19.0, post-quantum cryptography in the `pqc` variant, and the
+breaking change of the post-quantum algorithm identifiers.
+
+### Breaking
+
+- **Post-quantum algorithm names changed.** `ML-KEM-768+ECDH-P256` became
+  `ML-KEM-768+ECDH-P384`, `ML-KEM-1024+ECDH-P384` became
+  `ML-KEM-1024+ECDH-P521`, the Brainpool variants gained the matching `BP384`
+  / `BP512` sizes, `ML-DSA-65+ECDSA-P256` became `ML-DSA-65+ECDSA-P384`, and
+  the two `SLH-DSA-SHA2` / `SLH-DSA-SHAKE` names split into
+  `SLH-DSA-SHAKE-128f`, `-128s` and `-256s`. The retired names are not
+  registered as aliases: they denote different algorithms and must fail to
+  resolve rather than silently pick another composite.
+- **Post-quantum code points moved.** librnp 0.18.x wrote the composites with
+  provisional code points 105 to 119; librnp 0.19.0 uses 30 to 44 and skips
+  keys with the old values. Post-quantum keys generated with 0.18.x have to be
+  generated again; classical-algorithm keys are unaffected.
+- **Version 6 signatures over documents are not interoperable with 0.18.x**
+  in either direction. Version 6 keys and their self-signatures are unaffected.
+
+### Changed
+
+- Vendored `third-party/rnp` moved to rnp `main` at `e0583b6b`, the librnp
+  0.19.0 code base. The pin is the only revision recorded, so moving to the
+  `v0.19.0-rc.1` tag is a one-line submodule update.
+- Botan 3.12.0 → 3.14.1: the PQC floor is 3.10.0, and 3.14 carries the RFC 9881
+  ML-DSA private key encoding and the secp521r1 fix.
+- The RFC 9580 crypto-refresh is on for every variant (`ENABLE_CRYPTO_REFRESH`),
+  and the default variant passes `ENABLE_PQC=OFF` explicitly, because librnp
+  0.19.0 defaults it to `Auto` and Botan's module list is additive.
+- The `pqc` variant builds Botan with `ml_kem`, `ml_dsa`, `slh_dsa_sha2` and
+  `slh_dsa_shake`; the old list named `slh_dsa`, which Botan does not have, and
+  the variant had never compiled.
+- `ED448`, `X448`, `Curve448` and the GCM AEAD mode are registered alongside
+  the crypto-refresh algorithms.
+- Build directories and feature snapshots are per variant, so a default and a
+  `pqc` build can share one checkout. `BUILD_JOBS` caps compile parallelism.
+- The upstream probe skips the patch queue when `RNP_REF` overrides the pinned
+  commit. The Botan 3.7 `ec_group` patch no longer applies to rnp `main`, which
+  is what the weekly upstream-tracker failures were reporting.
+
+### Added
+
+- `@rnpgp/rnp/pqc` entry point with `initRnpPqc()`, `isPqcBuild()` and
+  `pqcSupportedAlgorithms()`; `initRnp()` takes a `variant` option for the
+  same thing.
+- `PQC_PUBLIC_KEY_ALGORITHM_NAMES`, `PQC_SIGNATURE_ALGORITHM_NAMES`,
+  `PQC_ENCRYPTION_ALGORITHM_NAMES`, `PQC_PUBLIC_KEY_ALGORITHM_CODE_POINTS`,
+  `PQC_RFC9980_ALGORITHM_NAMES` and `PQC_NIST_BP_COMP_DRAFT_ALGORITHM_NAMES`.
+  RFC 9980 assigns code points 30 to 36; 37 to 44 belong to the
+  `draft-ietf-openpgp-nist-bp-comp` Internet-Draft.
+- Node tests for generation, signing, verification, encryption and version 6
+  export/import with the `pqc` composites, and a CI job that builds and tests
+  the variant.
+
 ## [0.1.1] - 2026-07-30
 
 ### Fixed
