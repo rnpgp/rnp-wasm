@@ -1,7 +1,7 @@
 # @rnpgp/rnp
 
 [![CI](https://img.shields.io/badge/CI-passing-success)](#)
-[![Tests](https://img.shields.io/badge/tests-82%2F82-success)](#)
+[![Tests](https://img.shields.io/badge/tests-104%2F104-success)](#)
 [![License](https://img.shields.io/badge/license-BSD--2--Clause-blue)](./LICENSE)
 [![npm](https://img.shields.io/npm/v/@rnpgp/rnp.svg)](https://www.npmjs.com/package/@rnpgp/rnp)
 
@@ -19,8 +19,8 @@ library) with idiomatic TypeScript bindings. Built on Emscripten 3.1.74
 
 > **Status:** alpha. Core API surface (Ffi, Keyring, Key, sign/verify,
 > encrypt/decrypt, streaming, packet dump, registries) is stable and
-> 100% covered by tests. The npm package is not yet published — install
-> from source until v0.1.0.
+> covered by tests. Published to npm as `@rnpgp/rnp`; the `pqc` build is
+> built from source for now.
 
 ## What it does
 
@@ -267,6 +267,14 @@ for encryption, and `ML-DSA-65+ED25519`, `ML-DSA-87+ED448`,
 scripts/build.sh --variant pqc      # → dist/module-pqc.{js,wasm}
 ```
 
+librnp 0.19.0 turns post-quantum cryptography on by default wherever the
+crypto backend provides it (`ENABLE_PQC=Auto`) and enables the RFC 9580
+crypto-refresh by default. The default variant therefore passes
+`-DENABLE_PQC=Off` explicitly: its Botan build carries the post-quantum modules
+(Botan's `--enable-modules` is additive), so leaving the switch on `Auto` would
+turn PQC on halfway. The `pqc` variant passes `-DENABLE_PQC=On`, and every
+variant passes `-DENABLE_CRYPTO_REFRESH=On`.
+
 The ML-KEM composites are encryption-only, so they are generated as subkeys
 under a signing primary:
 
@@ -298,12 +306,42 @@ carry it. Until that changes, the post-quantum module is a build-from-source
 artifact.
 Version 6 keys come from `.v6()` on the generate operation, in either variant.
 
+### Algorithm names and code points
+
+The names follow `RNP_ALGNAME_*` in `include/rnp/rnp.h` and the code points
+follow `include/repgp/repgp_def.h` in librnp 0.19.0. TypeScript exposes the
+same mapping as `PQC_PUBLIC_KEY_ALGORITHM_CODE_POINTS`, split into
+`PQC_RFC9980_ALGORITHM_NAMES` and `PQC_NIST_BP_COMP_DRAFT_ALGORITHM_NAMES`.
+
+| Code point | Name | Assigned by |
+|---:|---|---|
+| 30 | `ML-DSA-65+ED25519` | RFC 9980 |
+| 31 | `ML-DSA-87+ED448` | RFC 9980 |
+| 32 | `SLH-DSA-SHAKE-128s` | RFC 9980 |
+| 33 | `SLH-DSA-SHAKE-128f` | RFC 9980 |
+| 34 | `SLH-DSA-SHAKE-256s` | RFC 9980 |
+| 35 | `ML-KEM-768+X25519` | RFC 9980 |
+| 36 | `ML-KEM-1024+X448` | RFC 9980 |
+| 37 | `ML-KEM-768+ECDH-P384` | `draft-ietf-openpgp-nist-bp-comp` |
+| 38 | `ML-KEM-1024+ECDH-P521` | `draft-ietf-openpgp-nist-bp-comp` |
+| 39 | `ML-KEM-768+ECDH-BP384` | `draft-ietf-openpgp-nist-bp-comp` |
+| 40 | `ML-KEM-1024+ECDH-BP512` | `draft-ietf-openpgp-nist-bp-comp` |
+| 41 | `ML-DSA-65+ECDSA-P384` | `draft-ietf-openpgp-nist-bp-comp` |
+| 42 | `ML-DSA-87+ECDSA-P521` | `draft-ietf-openpgp-nist-bp-comp` |
+| 43 | `ML-DSA-65+ECDSA-BP384` | `draft-ietf-openpgp-nist-bp-comp` |
+| 44 | `ML-DSA-87+ECDSA-BP512` | `draft-ietf-openpgp-nist-bp-comp` |
+
+RFC 9980 assigns 30 to 36 only. Code points 37 to 44 belong to the
+Internet-Draft `draft-ietf-openpgp-nist-bp-comp`; they are not RFC 9980.
+
 Two things changed since librnp 0.18.1 and invalidate older post-quantum
 material: the composite algorithm names (for example `ML-KEM-768+ECDH-P256`
-became `ML-KEM-768+ECDH-P384`) and their wire code points (the composites now
-occupy 30 to 44). Keys and messages made with 0.18.x post-quantum algorithms
-have to be regenerated, and version 6 signatures over documents are not
-interoperable with 0.18.x in either direction.
+became `ML-KEM-768+ECDH-P384`) and their wire code points (the composites moved
+from the provisional 105 to 119 to 30 to 44). librnp 0.19.0 skips keys with the
+old values, so post-quantum keys and messages made with 0.18.x have to be
+generated again; classical-algorithm keys are not affected. Version 6
+signatures over documents are not interoperable with 0.18.x in either
+direction.
 
 ## Build from source
 
@@ -379,11 +417,12 @@ npm run typecheck        # tsc --noEmit
 npm run lint             # ESLint 9 flat config
 ```
 
-82 tests covering: lifecycle, registry, bytes, keyring, key, sign-verify
-(4 modes), encrypt-decrypt (public-key + password-based), generate
+104 tests: 86 core tests covering lifecycle, registry, bytes, keyring, key,
+sign-verify (4 modes), encrypt-decrypt (public-key + password-based), generate
 (RSA/ECDSA/EDDSA/X25519-subkey), dump, signature inspection,
 password-provider, key-enumeration, armor, iterator, key-equality,
-key-export, streaming, negative paths.
+key-export, streaming and negative paths, plus 18 post-quantum tests that run
+against the `pqc` build (`RNPWASM_VARIANT=pqc npm test`).
 
 ## Project structure
 

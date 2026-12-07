@@ -22,7 +22,7 @@ rnp-wasm is structured in four layers. Each layer has one responsibility (MECE) 
 │   shim_{entropy,clock,fs}.cpp                                 │
 │   trampoline.h   (C-callback → JS-callback bridge)            │
 ├──────────────────────────────────────────────────────────────┤
-│  librnp 0.19.0-level  (third-party/rnp submodule, pinned)    │
+│  librnp 0.19.0  (third-party/rnp submodule, pinned)          │
 │  Botan · zlib · bzip2 · nlohmann/json  (all wasm32)          │
 └──────────────────────────────────────────────────────────────┘
 ```
