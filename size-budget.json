@@ -1,12 +1,13 @@
 {
-  "module.wasm": 10300907,
-  "module.wasm.gz": 2962354,
-  "module.js": 208127,
-  "updated": "2026-07-29",
+  "module.wasm": 11136530,
+  "module.wasm.gz": 3127579,
+  "module.js": 207964,
+  "updated": "2026-12-07",
   "notes": [
-    "Renamed dist/rnp.{js,wasm} → dist/module.{js,wasm} in 0.1.1 to avoid",
-    "collision with TS-compiled dist/rnp.js (the Rnp class wrapper).",
-    "Botan 3.12.0 + native Wasm EH (-fwasm-exceptions). Botan module set",
-    "trimmed via --enable-modules in scripts/build-deps.sh."
+    "librnp 0.19.0 (rnp main e0583b6b) + Botan 3.14.1 + native Wasm EH",
+    "(-fwasm-exceptions). Botan 3.14.1 and the RFC 9580 crypto-refresh account",
+    "for the growth over the 0.1.1 baseline (Botan 3.12.0, rnp 0.18.1).",
+    "The default variant has ENABLE_PQC=OFF; the pqc variant is built separately",
+    "and is not part of this budget."
   ]
 }
