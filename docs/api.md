@@ -8,7 +8,8 @@ This document walks the public API by domain. For complete type signatures see t
 import { initRnp } from "@rnpgp/rnp";
 
 const rnp = await initRnp();
-console.log(rnp.versionString());  // e.g. "0.19.0"
+// librnp version string: "0.18.1" for a main snapshot, "0.19.0" at the tag.
+console.log(rnp.versionString());
 ```
 
 The WASM module is loaded lazily on the first `initRnp()` call. Subsequent calls reuse the same instance.
@@ -215,7 +216,10 @@ Sign and encrypt then work through the ordinary operations, with no
 post-quantum specific code path. `isPqcBuild(rnp)` and
 `pqcSupportedAlgorithms(rnp)` from the same subpath report what the loaded
 module supports; `PQC_PUBLIC_KEY_ALGORITHM_NAMES` lists the 15 names of
-librnp 0.19.0. `test/node/pqc.test.ts` is the executable reference.
+librnp 0.19.0 and `PQC_PUBLIC_KEY_ALGORITHM_CODE_POINTS` maps them to their
+wire code points (30 to 36 are RFC 9980; 37 to 44 are
+`draft-ietf-openpgp-nist-bp-comp`). `test/node/pqc.test.ts` is the executable
+reference.
 
 ## Packet inspection
 
