@@ -8,6 +8,9 @@ import {
   decrypt,
   PQC_ENCRYPTION_ALGORITHM_NAMES,
   PQC_PUBLIC_KEY_ALGORITHM_NAMES,
+  PQC_PUBLIC_KEY_ALGORITHM_CODE_POINTS,
+  PQC_RFC9980_ALGORITHM_NAMES,
+  PQC_NIST_BP_COMP_DRAFT_ALGORITHM_NAMES,
   PQC_SIGNATURE_ALGORITHM_NAMES,
   type Key,
 } from "../../ts/index.js";
@@ -22,29 +25,14 @@ import type { Ffi } from "../../ts/index.js";
  * other half of the contract: the default build must not advertise any of
  * these names.
  *
- * Algorithm names and wire code points are the librnp 0.19.0 ones, i.e. the
- * IETF draft values (composites occupy 30 to 44 in include/repgp/repgp_def.h).
- * The 0.18.1 names and its experimental code points 105 to 119 are gone.
+ * Algorithm names and wire code points are the librnp 0.19.0 ones, from
+ * include/repgp/repgp_def.h. RFC 9980 assigns 30 to 36; 37 to 44 belong to the
+ * Internet-Draft draft-ietf-openpgp-nist-bp-comp and are not RFC 9980. The
+ * 0.18.1 names and its experimental code points 105 to 119 are gone.
  */
 
 /** librnp 0.19.0 public key algorithm code points of the composites. */
-const CODE_POINTS = {
-  "ML-DSA-65+ED25519": 30,
-  "ML-DSA-87+ED448": 31,
-  "SLH-DSA-SHAKE-128s": 32,
-  "SLH-DSA-SHAKE-128f": 33,
-  "SLH-DSA-SHAKE-256s": 34,
-  "ML-KEM-768+X25519": 35,
-  "ML-KEM-1024+X448": 36,
-  "ML-KEM-768+ECDH-P384": 37,
-  "ML-KEM-1024+ECDH-P521": 38,
-  "ML-KEM-768+ECDH-BP384": 39,
-  "ML-KEM-1024+ECDH-BP512": 40,
-  "ML-DSA-65+ECDSA-P384": 41,
-  "ML-DSA-87+ECDSA-P521": 42,
-  "ML-DSA-65+ECDSA-BP384": 43,
-  "ML-DSA-87+ECDSA-BP512": 44,
-} as const;
+const CODE_POINTS = PQC_PUBLIC_KEY_ALGORITHM_CODE_POINTS;
 
 /** Code points librnp 0.18.1 wrote for the retired composite names. */
 const RETIRED_CODE_POINTS = [105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119];
@@ -128,7 +116,30 @@ describe.skipIf(!isPqcVariant())("post-quantum build", () => {
     expect(signers.size + encryptors.size).toBe(PQC_PUBLIC_KEY_ALGORITHM_NAMES.length);
   });
 
-  it("writes the IETF draft code points, not the 0.18.1 ones", () => {
+  it("keeps RFC 9980 code points apart from draft-ietf-openpgp-nist-bp-comp", () => {
+    // RFC 9980 assigns 30 to 36 only. 37 to 44 belong to the
+    // draft-ietf-openpgp-nist-bp-comp Internet-Draft.
+    for (const name of PQC_RFC9980_ALGORITHM_NAMES) {
+      const code = CODE_POINTS[name as keyof typeof CODE_POINTS];
+      expect(code, `${name}: RFC 9980 code point`).toBeGreaterThanOrEqual(30);
+      expect(code, `${name}: RFC 9980 code point`).toBeLessThanOrEqual(36);
+    }
+    for (const name of PQC_NIST_BP_COMP_DRAFT_ALGORITHM_NAMES) {
+      const code = CODE_POINTS[name as keyof typeof CODE_POINTS];
+      expect(code, `${name}: nist-bp-comp code point`).toBeGreaterThanOrEqual(37);
+      expect(code, `${name}: nist-bp-comp code point`).toBeLessThanOrEqual(44);
+    }
+    const all = new Set<string>([
+      ...PQC_RFC9980_ALGORITHM_NAMES,
+      ...PQC_NIST_BP_COMP_DRAFT_ALGORITHM_NAMES,
+    ]);
+    expect(all.size).toBe(PQC_PUBLIC_KEY_ALGORITHM_NAMES.length);
+    for (const name of PQC_PUBLIC_KEY_ALGORITHM_NAMES) {
+      expect(all.has(name), `${name} is in neither code point group`).toBe(true);
+    }
+  });
+
+  it("writes the 0.19.0 code points, not the 0.18.1 ones", () => {
     const ffi = rnp().createFfi();
     try {
       const primary = generatePqcKeyPair(ffi, "ML-DSA-65+ED25519", "ML-KEM-768+X25519", "pqc-code-points");
@@ -305,15 +316,10 @@ describe.skipIf(!isPqcVariant())("post-quantum build", () => {
     }
   }, 180_000);
 
-  // Known librnp defect, reported upstream: armored_dst_finish() in
-  // src/librepgp/stream-armor.cpp returns early when the CRC24 footer is
-  // omitted (RFC 9580, 6.1, which applies to every armored version 6 key), and
-  // that early return also skips the "-----END PGP ... BLOCK-----" trailer.
-  // The exported armor therefore has no footer and librnp itself rejects it
-  // with RNP_ERROR_BAD_FORMAT. Binary export is unaffected, which is what the
-  // test above uses. `it.fails` turns into a failure once librnp is fixed, so
-  // the day it starts passing we stop shipping the workaround.
-  it.fails("reads back an armored version 6 post-quantum key", () => {
+  it("reads back an armored version 6 post-quantum key", () => {
+    // RFC 9580 omits the CRC24 footer from armored version 6 keys. librnp used
+    // to return from armored_dst_finish() before writing the -----END----- line,
+    // so the armor could not be parsed back (fixed in b51d3986).
     const ffi = rnp().createFfi();
     try {
       const key = generatePqcKeyPair(ffi, "ML-DSA-65+ED25519", "ML-KEM-768+X25519", "v6-armor <v6a@pqc.example>");

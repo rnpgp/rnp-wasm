@@ -60,6 +60,9 @@ export {
   PQC_PUBLIC_KEY_ALGORITHM_NAMES,
   PQC_SIGNATURE_ALGORITHM_NAMES,
   PQC_ENCRYPTION_ALGORITHM_NAMES,
+  PQC_PUBLIC_KEY_ALGORITHM_CODE_POINTS,
+  PQC_RFC9980_ALGORITHM_NAMES,
+  PQC_NIST_BP_COMP_DRAFT_ALGORITHM_NAMES,
 } from "./registry/algorithm.js";
 export type { PqcPublicKeyAlgorithmName } from "./registry/algorithm.js";
 export { FeatureTypes } from "./registry/feature.js";
