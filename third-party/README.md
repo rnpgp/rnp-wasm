@@ -5,7 +5,7 @@ Vendored upstream sources used by the rnp-wasm build.
 ## `rnp/` (git submodule)
 
 - **Source:** https://github.com/rnpgp/rnp
-- **Pinned at:** `v0.18.1`
+- **Pinned at:** `v0.19.0-rc.1`
 - **License:** BSD-2-Clause (see `rnp/LICENSE.md` after checkout)
 
 ### Initialize
