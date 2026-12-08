@@ -8,6 +8,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 This file is manually maintained. Releases are cut via
 `.github/workflows/release.yml` (tag push or Actions UI).
 
+## [0.2.0] - 2026-12-08
+
+### Changed
+
+- Vendored rnp updated to v0.19.0-rc.1 (commit 830f16c6), bringing
+  post-quantum algorithm support (ML-KEM, ML-DSA, SLH-DSA) and the
+  0.19.0 FFI surface.
+
 ## [0.1.1] - 2026-07-30
 
 ### Fixed
