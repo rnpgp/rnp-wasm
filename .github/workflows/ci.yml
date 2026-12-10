@@ -63,6 +63,36 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.browser }}
       - run: npm run test:browser -- --project=${{ matrix.browser }}
 
+  # Runtime-compatibility smoke (rnpgp/rnp-wasm#46 stage 2): the package is
+  # increasingly consumed outside Node, so exercise the built dist/ under
+  # Deno and Bun. .github/scripts/runtime-smoke.mjs imports dist/index.js
+  # directly (self-contained ESM, no node_modules needed) and asserts the
+  # module instantiates and reports its feature surface.
+  test-deno:
+    name: Test (Deno)
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: denoland/setup-deno@v2
+        with: { deno-version: v2.x }
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      # -A: the Emscripten loader reads module.wasm from disk and probes the
+      # host environment while instantiating.
+      - run: deno run -A .github/scripts/runtime-smoke.mjs
+
+  test-bun:
+    name: Test (Bun)
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
+      - run: bun .github/scripts/runtime-smoke.mjs
+
   typecheck:
     name: Typecheck
     runs-on: ubuntu-24.04

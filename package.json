@@ -43,12 +43,15 @@
     "docs:preview": "vite preview --out-dir docs/api",
     "size:budget": "scripts/size-budget.sh check",
     "size:budget:update": "scripts/size-budget.sh update",
+    "changeset": "changeset",
     "clean": "scripts/clean.sh",
     "dev:shell": "scripts/dev-shell.sh",
     "bench": "vitest bench --config vitest.bench.config.ts",
     "prepublishOnly": "node -e \"['dist/index.js','dist/index.d.ts','dist/module.js','dist/module.wasm'].forEach(f=>{const fs=require('fs');if(!fs.existsSync(f)){console.error('Missing: '+f);process.exit(1)}})\""
   },
   "devDependencies": {
+    "@changesets/changelog-github": "^2.0.1",
+    "@changesets/cli": "^3.1.0",
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.47.0",
     "@types/node": "^26.1.2",

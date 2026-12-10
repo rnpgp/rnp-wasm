@@ -1,16 +1,23 @@
 name: Release
 
-# Two triggers:
+# Three triggers:
 #   1. Push a v* tag (e.g. v0.1.1) → release that exact version.
 #   2. workflow_dispatch with a version input → release without manually
 #      tagging. The workflow bumps package.json on the fly, publishes,
 #      then creates the tag + GitHub release.
+#   3. Push to main → the changesets job (rnpgp/rnp-wasm#46 stage 1):
+#      accumulates changesets into a Version Packages PR; merging that PR
+#      publishes to npm with provenance via `changeset publish` and opens
+#      the release. The publish job lives in THIS file because npm trusted
+#      publishing (OIDC) is registered against this workflow's path — a
+#      separate workflow file would fail OIDC matching.
 #
-# Both paths publish to npm via OIDC trusted publishing (no NPM_TOKEN) and
+# All paths publish to npm via OIDC trusted publishing (no NPM_TOKEN) and
 # create a GitHub Release with auto-generated notes.
 
 on:
   push:
+    branches: [main]
     tags:
       - "v*"
   workflow_dispatch:
@@ -34,14 +41,49 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Tag/dispatch path: build + publish the tagged version. Skipped on main
+  # pushes, which only drive the changesets job below.
   # Reuses the same build job as CI — no copy-pasted Docker steps.
   build:
     name: Build release artifacts
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     uses: ./.github/workflows/build.yml
+
+  # Main-push path: changesets version management. With no pending
+  # changesets it opens/updates the "Version Packages" PR; when the Version
+  # Packages PR merges, `changeset publish` runs, publishing to npm with
+  # provenance (id-token: write + NPM_CONFIG_PROVENANCE, same OIDC scheme
+  # as the tag path) and tagging the release on the version commit.
+  changesets:
+    name: Changesets (Version PR / publish)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # changesets needs full history + tags
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+      - run: npm ci --ignore-scripts
+      - name: Version packages, publish, and update the Version PR
+        uses: changesets/action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_CONFIG_PROVENANCE: "true"
+        with:
+          version: npx changeset version
+          publish: npx changeset publish
 
   publish-npm:
     name: Publish to npm (OIDC)
     needs: build
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -96,6 +138,7 @@ jobs:
   github-release:
     name: GitHub Release
     needs: publish-npm
+    if: github.event_name != 'push' || github.ref != 'refs/heads/main'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
