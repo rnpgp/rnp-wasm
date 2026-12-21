@@ -58,6 +58,16 @@ export {
 } from "./registry/algorithm.js";
 export { FeatureTypes } from "./registry/feature.js";
 
+export { SecurityFlags, SecurityLevel, SecurityUsageFlags } from "./security.js";
+export type {
+  SecurityRule,
+  SecurityRuleOptions,
+  SecurityRuleQueryOptions,
+  SecurityRuleRemoveOptions,
+  SecurityRuleState,
+  SecurityUsage,
+} from "./security.js";
+
 export type { PasswordProvider, PasswordContext } from "./providers/password.js";
 export type { KeyProvider, KeyLookupContext } from "./providers/key.js";
 

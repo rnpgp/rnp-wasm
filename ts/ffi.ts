@@ -25,6 +25,21 @@ import { Keyring } from "./keyring.js";
 import { PacketDump } from "./dump.js";
 import { RnpError } from "./errors.js";
 import { type InternalAccess } from "./internal-brand.js";
+import {
+  SecurityFlags,
+  SecurityLevel,
+  SecurityUsageFlags,
+  featureSlugToRnpType,
+  ruleTypeToSlug,
+  toUnixSeconds,
+} from "./security.js";
+import type {
+  SecurityRule,
+  SecurityRuleOptions,
+  SecurityRuleQueryOptions,
+  SecurityRuleRemoveOptions,
+  SecurityRuleState,
+} from "./security.js";
 
 /**
  * An rnp FFI instance. Each FFI owns a keyring state and is the unit of
@@ -113,6 +128,91 @@ export class Ffi extends Handle<RnpFfiHandle> {
   setKeyProvider(_provider: unknown): void {
     // Pass a stable no-op to Embind. Don't pass null — Embind throws.
     this.raw.setKeyProvider(() => { /* v1 no-op */ });
+  }
+
+  // ---- Security profile ------------------------------------------------
+
+  /** Number of rules in the security profile, including default rules. */
+  securityRuleCount(): number {
+    return this.raw.securityRuleCount();
+  }
+
+  /** Get the security rule at `index`; throws when the index is out of range. */
+  securityRuleAt(index: number): SecurityRule {
+    const rule = JSON.parse(this.raw.securityRuleAt(index)) as SecurityRule;
+    return { ...rule, type: ruleTypeToSlug(rule.type) };
+  }
+
+  /** Enumerate every rule in the profile (default rules included). */
+  securityRules(): SecurityRule[] {
+    const count = this.securityRuleCount();
+    const rules: SecurityRule[] = [];
+    for (let i = 0; i < count; i += 1) {
+      rules.push(this.securityRuleAt(i));
+    }
+    return rules;
+  }
+
+  /** Look up the rule in effect for `(type, name)` at `options.time`. */
+  getSecurityRule(
+    type: string,
+    name: string,
+    options: SecurityRuleQueryOptions = {},
+  ): SecurityRuleState {
+    const raw = this.raw.getSecurityRule(
+      featureSlugToRnpType(type),
+      name,
+      toUnixSeconds(options.time),
+      options.usage ? SecurityUsageFlags[options.usage] : 0,
+    );
+    return JSON.parse(raw) as SecurityRuleState;
+  }
+
+  /** Add a rule to the security profile. */
+  addSecurityRule(
+    type: string,
+    name: string,
+    level: number,
+    options: SecurityRuleOptions = {},
+  ): void {
+    let flags = options.flags ?? 0;
+    if (options.override) flags |= SecurityFlags.OVERRIDE;
+    if (options.usage) flags |= SecurityUsageFlags[options.usage];
+    this.raw.addSecurityRule(
+      featureSlugToRnpType(type),
+      name,
+      flags,
+      toUnixSeconds(options.from),
+      level,
+    );
+  }
+
+  /**
+   * Remove rules matching `(type, name)` and `options`; returns the count
+   * removed. Pass `null` for `type` to clear all rules, or `null` for `name`
+   * to clear all rules of that type.
+   */
+  removeSecurityRule(
+    type: string | null,
+    name: string | null,
+    options: SecurityRuleRemoveOptions = {},
+  ): number {
+    let flags = options.flags ?? 0;
+    if (options.override) flags |= SecurityFlags.OVERRIDE;
+    if (options.usage) flags |= SecurityUsageFlags[options.usage];
+    if (options.all) flags |= SecurityFlags.REMOVE_ALL;
+    return this.raw.removeSecurityRule(
+      type ? featureSlugToRnpType(type) : "",
+      name ?? "",
+      options.level ?? SecurityLevel.DEFAULT,
+      flags,
+      toUnixSeconds(options.from),
+    );
+  }
+
+  /** Whether librnp was built with FIPS-compliant defaults. */
+  isFipsModeEnabled(): boolean {
+    return this.raw.isFipsModeEnabled();
   }
 
   // ---- Misc ------------------------------------------------------------

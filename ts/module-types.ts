@@ -101,6 +101,12 @@ export interface RnpFfiHandle {
   setPasswordProvider(callback: unknown): void;
   setKeyProvider(callback: unknown): void;
   setTimestamp(t: number): void;
+  securityRuleCount(): number;
+  securityRuleAt(index: number): string;
+  getSecurityRule(type: string, name: string, time: number, usage: number): string;
+  addSecurityRule(type: string, name: string, flags: number, _from: number, level: number): void;
+  removeSecurityRule(type: string, name: string, level: number, flags: number, _from: number): number;
+  isFipsModeEnabled(): boolean;
   _id(): number;
   _destroy(): void;
 }
