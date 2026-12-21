@@ -46,6 +46,25 @@ class FfiHandle {
     check(rnp_set_timestamp(ffi_, t), "rnp_set_timestamp");
   }
 
+  // Security profile
+  uint32_t    security_rule_count() const;
+  std::string security_rule_at(uint32_t index) const;
+  std::string get_security_rule(const std::string& type,
+                                const std::string& name,
+                                double             time,
+                                uint32_t           usage) const;
+  void        add_security_rule(const std::string& type,
+                                const std::string& name,
+                                uint32_t           flags,
+                                double             from,
+                                uint32_t           level);
+  uint32_t    remove_security_rule(const std::string& type,
+                                   const std::string& name,
+                                   uint32_t           level,
+                                   uint32_t           flags,
+                                   double             from);
+  bool        is_fips_mode_enabled() const;
+
   rnp_ffi_t raw() const { return ffi_; }
   uintptr_t id() const { return reinterpret_cast<uintptr_t>(ffi_); }
 

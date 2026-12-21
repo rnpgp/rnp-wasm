@@ -35,6 +35,31 @@ Or via `using` (TC39 explicit-resource-management):
 using ffi = rnp.createFfi();
 ```
 
+## Security profile
+
+Each `Ffi` carries librnp's security profile: rules that mark algorithms as
+prohibited, insecure, or default per action and effective time.
+
+```typescript
+const count = ffi.securityRuleCount();
+const rules = ffi.securityRules();       // default rules included
+const rule = ffi.getSecurityRule("hash", "SHA1", { time: Date.now() / 1000 });
+
+ffi.addSecurityRule("hash", "SHA1", SecurityLevel.DEFAULT, {
+  override: true,
+  usage: "sign_data",
+});
+const removed = ffi.removeSecurityRule("hash", "SHA1", {
+  level: SecurityLevel.DEFAULT,
+  override: true,
+  usage: "sign_data",
+});
+console.log(ffi.isFipsModeEnabled());
+```
+
+Rule type slugs are `"hash"`, `"symmetric"`, and `"asymmetric"`.
+`SecurityLevel` and `SecurityFlags` export the librnp constants.
+
 ## Keyring
 
 ```typescript
