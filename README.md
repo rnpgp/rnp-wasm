@@ -1,7 +1,7 @@
 # @rnpgp/rnp
 
 [![CI](https://img.shields.io/badge/CI-passing-success)](#)
-[![Tests](https://img.shields.io/badge/tests-104%2F104-success)](#)
+[![Tests](https://img.shields.io/badge/tests-107%2F107-success)](#)
 [![License](https://img.shields.io/badge/license-BSD--2--Clause-blue)](./LICENSE)
 [![npm](https://img.shields.io/npm/v/@rnpgp/rnp.svg)](https://www.npmjs.com/package/@rnpgp/rnp)
 
@@ -386,7 +386,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" rnp-wasm:local \
 
 1. `scripts/build-deps.sh` — Botan 3.14.1 + json-c 0.17 from source via
    `emconfigure`; zlib + bzip2 via Emscripten ports
-2. `scripts/build-rnp.sh` — librnp (git submodule, pinned to `rnpgp/rnp` main)
+2. `scripts/build-rnp.sh` — librnp (git submodule, pinned to `v0.19.0-rc.1`)
    as a static wasm32 library, with `ENABLE_CRYPTO_REFRESH=ON` and
    `ENABLE_PQC=ON` for the `pqc` variant
 3. `scripts/build-bindings.sh` — Embind C++ bindings + final link to
@@ -417,10 +417,10 @@ npm run typecheck        # tsc --noEmit
 npm run lint             # ESLint 9 flat config
 ```
 
-104 tests: 86 core tests covering lifecycle, registry, bytes, keyring, key,
-sign-verify (4 modes), encrypt-decrypt (public-key + password-based), generate
-(RSA/ECDSA/EDDSA/X25519-subkey), dump, signature inspection,
-password-provider, key-enumeration, armor, iterator, key-equality,
+107 tests: 89 core tests covering lifecycle, registry, security profile,
+bytes, keyring, key, sign-verify (4 modes), encrypt-decrypt (public-key +
+password-based), generate (RSA/ECDSA/EDDSA/X25519-subkey), dump, signature
+inspection, password-provider, key-enumeration, armor, iterator, key-equality,
 key-export, streaming and negative paths, plus 18 post-quantum tests that run
 against the `pqc` build (`RNPWASM_VARIANT=pqc npm test`).
 
@@ -433,7 +433,7 @@ rnp-wasm/
 │   └── handle.h         RAII template for rnp opaque handles
 ├── ts/                  TypeScript wrapper (operations, registries, providers)
 ├── third-party/
-│   ├── rnp/             librnp (git submodule, pinned to rnpgp/rnp main)
+│   ├── rnp/             librnp (git submodule, pinned to v0.19.0-rc.1)
 │   └── patches/         Source patches for rnp
 ├── scripts/             build.sh, build-deps.sh, build-rnp.sh, build-bindings.sh
 ├── cmake/               Emscripten.cmake, ImportedLib.cmake
