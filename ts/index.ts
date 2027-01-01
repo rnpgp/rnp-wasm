@@ -20,13 +20,43 @@ export { IdentifierIterator } from "./identifier-iterator.js";
 export { StreamInput, StreamOutput } from "./streams.js";
 export type { SyncReader, SyncWriter } from "./streams.js";
 export {
+  signStream,
+  verifyStream,
+  encryptStream,
+  decryptStream,
+} from "./streaming.js";
+export type {
+  ChunkReader,
+  ChunkSink,
+  ChunkSource,
+  ChunkStats,
+  DecryptStreamOptions,
+  DecryptStreamResult,
+  EncryptStreamOptions,
+  EncryptStreamResult,
+  MessageInput,
+  SignStreamOptions,
+  SignStreamResult,
+  StreamBytesResult,
+  StreamCompression,
+  StreamPassword,
+  StreamSigner,
+  StreamStats,
+  StreamingOptions,
+  VerifyStreamOptions,
+  VerifyStreamResult,
+  VerifyStreamStats,
+} from "./streaming.js";
+export { AsyncFfi } from "./async.js";
+export {
   assertRnpSuccess,
   RnpError,
   RnpKeyNotFoundError,
   RnpBadPasswordError,
   RnpSignatureInvalidError,
+  RnpStreamError,
 } from "./errors.js";
-export type { RnpErrorCode } from "./errors.js";
+export type { RnpErrorCode, StreamStage } from "./errors.js";
 
 export { SignOperation } from "./operations/sign.js";
 export type { SignMode, SignatureConfig } from "./operations/sign.js";

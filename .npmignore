@@ -1,5 +1,6 @@
 *
 !dist/**
+!docs/examples/**
 !LICENSE
 !README.md
 !CHANGELOG.md
@@ -10,3 +11,10 @@
 # default tarball saves ~10 MB for the 99% of consumers who don't need it.
 dist/module-async.js
 dist/module-async.wasm
+
+# Post-quantum variant is built separately (`scripts/build.sh --variant pqc`)
+# and is not part of the default published tarball; see README.
+dist/module-pqc.js
+dist/module-pqc.wasm
+dist/features-pqc.json
+dist/build-metadata-pqc.json

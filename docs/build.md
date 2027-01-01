@@ -22,7 +22,21 @@ Output: `dist/module.wasm`, `dist/module.mjs`, `dist/module.js`, `dist/*.d.ts`.
 1. **`scripts/build-deps.sh`** — Builds Botan 3.14.1 under Emscripten with an explicit module list, plus the post-quantum modules for the `pqc` variant. Pulls zlib and bzip2 via `embuilder`. Outputs to `/opt/rnp-wasm/deps/`.
 2. **`scripts/build-rnp.sh`** — Builds rnp (`third-party/rnp`) as a static library with `BUILD_SHARED_LIBS=OFF`, `BUILD_TESTING=OFF`, `CRYPTO_BACKEND=botan`, `ENABLE_CRYPTO_REFRESH=ON`, and `ENABLE_PQC=ON` for the `pqc` variant. The default variant passes `ENABLE_PQC=OFF` explicitly: librnp 0.19.0 defaults it to `Auto`, and its Botan module list is additive, so `Auto` would enable post-quantum algorithms in the default build too. Outputs `librnp.a`.
 3. **`scripts/build-bindings.sh`** — Compiles `src/cpp/*.cpp` and links with `librnp.a + libbotan-3.a + zlib + bzip2` into a single `.wasm` + `.js` loader.
-4. **`scripts/package.sh`** — Emits TypeScript declarations via `tsc`, copies LICENSE/README, computes SHA-256 checksums.
+4. **`scripts/package.sh`** — Emits TypeScript declarations via `tsc`, copies LICENSE/README, and writes reproducible build metadata.
+5. **`scripts/build-metadata.mjs`** — Emits `dist/build-metadata[-<variant>].json` describing the prebuilt artifact:
+   - package name/version and build variant;
+   - the librnp version, full version string and commit compiled into the module, read from the instantiated module itself (`rnpVersionStringFull()`) so it cannot drift from the binary;
+   - toolchain pins from the `Dockerfile` (`EMSDK_VERSION`, `BOTAN_VERSION`, `JSONC_VERSION`, `ZLIB_VERSION`, `BZIP2_VERSION`) and the Emscripten version reported by `emcc`;
+   - librnp cache flags from `variants.json` (`ENABLE_CRYPTO_REFRESH`, `ENABLE_PQC`);
+   - size and SHA-256 of every emitted artifact (`module*.wasm`, `module*.js`, `features*.json`).
+
+   The metadata is deterministic (no timestamps or host paths); rebuilds with
+   the same inputs can be compared by hashing the artifact and diffing this
+   file. `scripts/verify-build-metadata.mjs [variant]` re-checks the recorded
+   sizes and hashes against `dist/`; the build job, the release jobs, and
+   `prepublishOnly` run it before anything is published. The npm tarball
+   ships `dist/module.wasm`, `dist/module.js`, `dist/build-metadata.json` and
+   the examples in `docs/examples/`.
 
 Pass `BUILD_JOBS=<n>` to cap the parallelism of every compile step, which matters on a shared machine.
 

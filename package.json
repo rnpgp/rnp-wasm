@@ -29,6 +29,11 @@
   },
   "files": [
     "dist",
+    "!dist/module-pqc.*",
+    "!dist/features-pqc.json",
+    "!dist/build-metadata-pqc.json",
+    "!dist/module-async.*",
+    "docs/examples",
     "LICENSE",
     "README.md",
     "CHANGELOG.md"
@@ -52,7 +57,7 @@
     "clean": "scripts/clean.sh",
     "dev:shell": "scripts/dev-shell.sh",
     "bench": "vitest bench --config vitest.bench.config.ts",
-    "prepublishOnly": "node -e \"['dist/index.js','dist/index.d.ts','dist/module.js','dist/module.wasm'].forEach(f=>{const fs=require('fs');if(!fs.existsSync(f)){console.error('Missing: '+f);process.exit(1)}})\""
+    "prepublishOnly": "node scripts/verify-build-metadata.mjs && node -e \"['dist/index.js','dist/index.d.ts','dist/module.js','dist/module.wasm','dist/build-metadata.json','docs/examples/streaming-and-async.ts'].forEach(f=>{const fs=require('fs');if(!fs.existsSync(f)){console.error('Missing: '+f);process.exit(1)}})\""
   },
   "devDependencies": {
     "@changesets/changelog-github": "^2.0.1",

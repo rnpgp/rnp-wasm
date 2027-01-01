@@ -145,6 +145,19 @@ jobs:
       - run: npm ci
       - run: npm run lint
 
+  # TypeDoc builds the API reference from the TSDoc comments and examples in
+  # ts/ (including the streaming and async surfaces). Failing here catches
+  # broken/dangling API docs before publish.
+  docs:
+    name: API reference (TypeDoc)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: "22", cache: npm }
+      - run: npm ci
+      - run: npm run docs:build
+
   size-budget:
     name: Size budget
     needs: build

@@ -9,6 +9,8 @@ rnp-wasm is structured in four layers. Each layer has one responsibility (MECE) 
 │  TypeScript wrapper           (ts/)                          │
 │   Rnp → Ffi → Keyring → Key                                  │
 │   Operations: sign / verify / encrypt / decrypt / generate   │
+│   Streaming: chunk sources/sinks + incremental message ops   │
+│   Async: AsyncFfi (queued Promise surface)                   │
 │   Registries: algorithm, feature, curve   (OCP extension)    │
 │   Providers: password / key                (callback surface) │
 │   Errors · bytes · handle                  (infra)            │

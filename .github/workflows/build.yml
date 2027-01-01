@@ -86,9 +86,14 @@ jobs:
         env:
           SUFFIX: ${{ steps.variant.outputs.suffix }}
         run: |
-          for f in dist/index.js dist/index.d.ts "dist/module${SUFFIX}.js" "dist/module${SUFFIX}.wasm"; do
+          for f in dist/index.js dist/index.d.ts "dist/module${SUFFIX}.js" "dist/module${SUFFIX}.wasm" "dist/build-metadata${SUFFIX}.json"; do
             [[ -f "$f" ]] || { echo "missing: $f"; exit 1; }
           done
+
+      - name: Verify build metadata and artifact hashes
+        env:
+          VARIANT: ${{ inputs.variant || 'default' }}
+        run: node scripts/verify-build-metadata.mjs "$VARIANT"
 
       - name: Hash wasm artifact
         id: hash
@@ -97,6 +102,35 @@ jobs:
         run: |
           sha=$(sha256sum "dist/module${SUFFIX}.wasm" | awk '{print $1}')
           echo "sha=${sha}" >> "$GITHUB_OUTPUT"
+
+      # The published package must ship the prebuilt WASM module, build
+      # metadata, and worked examples. Check the actual npm tarball contents
+      # (default variant only; the pqc artifact is not published to npm).
+      - name: Verify package contents
+        if: (inputs.variant || 'default') == 'default'
+        run: |
+          npm pack --dry-run --json > /tmp/rnp-pack.json
+          node -e "
+            const parsed = JSON.parse(require('fs').readFileSync('/tmp/rnp-pack.json', 'utf8'));
+            const entry = Array.isArray(parsed) ? parsed[0] : Object.values(parsed)[0];
+            const files = entry.files.map((f) => f.path);
+            const required = [
+              'dist/module.wasm', 'dist/module.js', 'dist/index.js', 'dist/index.d.ts',
+              'dist/build-metadata.json', 'LICENSE', 'README.md', 'CHANGELOG.md',
+              'docs/examples/streaming-and-async.ts', 'docs/examples/README.md',
+            ];
+            const missing = required.filter((f) => !files.includes(f));
+            if (missing.length) {
+              console.error('Missing from npm tarball: ' + missing.join(', '));
+              process.exit(1);
+            }
+            const forbidden = files.filter((f) => /module-(pqc|async)|metadata-pqc|features-pqc/.test(f));
+            if (forbidden.length) {
+              console.error('Unexpected variant artifacts in npm tarball: ' + forbidden.join(', '));
+              process.exit(1);
+            }
+            console.log('package contents OK (' + files.length + ' files)');
+          "
 
       - uses: actions/upload-artifact@v4
         with:

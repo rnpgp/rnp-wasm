@@ -23,6 +23,9 @@ playwright-report/
 .nyc_output/
 test/fixtures/keys/.cache/
 
+# Generated API reference (npm run docs:build)
+docs/api/
+
 # Local env
 .env
 .env.local
