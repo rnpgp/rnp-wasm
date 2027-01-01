@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { rnp, fixture } from "./setup.js";
 import {
-  EncryptOperation, decrypt,
+  EncryptOperation, SecurityLevel, decrypt,
 } from "../../ts/index.js";
 
 describe("encrypt + decrypt round-trip", () => {
@@ -17,6 +17,13 @@ describe("encrypt + decrypt round-trip", () => {
       keyring.load("GPG", sk);
       keyring.load("GPG", pk);
       const recipient = keyring.mustLocate("userid", f.userid);
+
+      // librnp 0.19 marks legacy PKCS#1 v1.5 RSA PKESK encryption insecure by
+      // default; this test exercises RSA public-key encryption deliberately.
+      ffi.addSecurityRule("public key algorithm", "RSA", SecurityLevel.DEFAULT, {
+        override: true,
+        usage: "encrypt",
+      });
 
       const plaintext = new TextEncoder().encode("secret message");
       using in1 = ffi.input(plaintext);
