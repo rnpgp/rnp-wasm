@@ -8,7 +8,7 @@ This document walks the public API by domain. For complete type signatures see t
 import { initRnp } from "@rnpgp/rnp";
 
 const rnp = await initRnp();
-// librnp version string; the pinned v0.19.0-rc.1 engine reports "0.19.0".
+// librnp version string; the pinned v0.19.0-rc.2 engine reports "0.19.0".
 console.log(rnp.versionString());
 ```
 

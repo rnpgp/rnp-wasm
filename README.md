@@ -386,7 +386,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" rnp-wasm:local \
 
 1. `scripts/build-deps.sh` — Botan 3.14.1 + json-c 0.17 from source via
    `emconfigure`; zlib + bzip2 via Emscripten ports
-2. `scripts/build-rnp.sh` — librnp (git submodule, pinned to `v0.19.0-rc.1`)
+2. `scripts/build-rnp.sh` — librnp (git submodule, pinned to `v0.19.0-rc.2`)
    as a static wasm32 library, with `ENABLE_CRYPTO_REFRESH=ON` and
    `ENABLE_PQC=ON` for the `pqc` variant
 3. `scripts/build-bindings.sh` — Embind C++ bindings + final link to
@@ -433,7 +433,7 @@ rnp-wasm/
 │   └── handle.h         RAII template for rnp opaque handles
 ├── ts/                  TypeScript wrapper (operations, registries, providers)
 ├── third-party/
-│   ├── rnp/             librnp (git submodule, pinned to v0.19.0-rc.1)
+│   ├── rnp/             librnp (git submodule, pinned to v0.19.0-rc.2)
 │   └── patches/         Source patches for rnp
 ├── scripts/             build.sh, build-deps.sh, build-rnp.sh, build-bindings.sh
 ├── cmake/               Emscripten.cmake, ImportedLib.cmake
