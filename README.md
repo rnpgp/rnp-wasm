@@ -8,6 +8,8 @@
 **npm:** [`@rnpgp/rnp`](https://www.npmjs.com/package/@rnpgp/rnp) ·
 **GitHub:** [`rnpgp/rnp-wasm`](https://github.com/rnpgp/rnp-wasm)
 
+**Docs:** [RNP documentation hub](https://www.rnpgp.org/docs/) · [Binding API reference](docs/api.md)
+
 WASM build of [rnp](https://github.com/rnpgp/rnp) (RFC 9580 OpenPGP C++
 library) with idiomatic TypeScript bindings. Built on Emscripten 3.1.74
 + Botan 3.14.1, runnable in Node.js (≥18.18) and modern browsers
