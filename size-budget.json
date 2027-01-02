@@ -1,12 +1,12 @@
 {
-  "module.wasm.gz": 3052613,
-  "updated": "2026-12-08",
+  "module.wasm.gz": 3233948,
+  "updated": "2027-01-02",
   "notes": [
     "Renamed dist/rnp.{js,wasm} → dist/module.{js,wasm} in 0.1.1 to avoid",
     "collision with TS-compiled dist/rnp.js (the Rnp class wrapper).",
-    "Botan 3.12.0 + native Wasm EH (-fwasm-exceptions). Botan module set",
+    "Botan 3.14.1 + native Wasm EH (-fwasm-exceptions). Botan module set",
     "trimmed via --enable-modules in scripts/build-deps.sh.",
-    "0.2.0: refreshed for the vendored rnp v0.19.0-rc.1 engine; the growth",
-    "is the post-quantum algorithm code (+90259 bytes gz, +3%)."
+    "0.19.0 port: refreshed for the vendored rnp v0.19.0-rc.1 engine with",
+    "the PQC, security-profile and algorithm-registry bindings (+6% gz)."
   ]
 }
