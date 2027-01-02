@@ -49,7 +49,10 @@ class GenerateOpHandle : public Handle<rnp_op_generate_t, rnp_op_generate_destro
   GenerateOpHandle& setUserid(const std::string& u)      { check(rnp_op_generate_set_userid(get(), u.c_str()), "set_userid"); return *this; }
   GenerateOpHandle& setExpiration(uint32_t e)            { check(rnp_op_generate_set_expiration(get(), e), "set_expiration"); return *this; }
   GenerateOpHandle& setV6Key() {
-#ifdef RNP_EXPERIMENTAL_CRYPTO_REFRESH
+// librnp 0.19.0-rc.1 named the feature macro RNP_EXPERIMENTAL_CRYPTO_REFRESH;
+// rc.2 renamed it to RNP_CRYPTO_REFRESH. Accept either so one binding source
+// builds against both pins.
+#if defined(RNP_CRYPTO_REFRESH) || defined(RNP_EXPERIMENTAL_CRYPTO_REFRESH)
     check(rnp_op_generate_set_v6_key(get()), "set_v6_key");
 #else
     throw std::runtime_error("v6 keys require ENABLE_CRYPTO_REFRESH build");
