@@ -54,23 +54,39 @@ jobs:
   # Packages PR merges, `changeset publish` runs, publishing to npm with
   # provenance (id-token: write + NPM_CONFIG_PROVENANCE, same OIDC scheme
   # as the tag path) and tagging the release on the version commit.
+  #
+  # The npm tarball carries the prebuilt WASM artifact, so main pushes build
+  # it first and hand dist/ to the changesets job. Running the build on every
+  # main push also covers the no-pending-changesets publish run, whose dist
+  # must exist before `changeset publish` calls `npm publish`.
+  build-main:
+    name: Build prebuilt WASM (main)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/build.yml
+
   changesets:
     name: Changesets (Version PR / publish)
+    needs: build-main
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     permissions:
       contents: write
       pull-requests: write
       id-token: write
+      actions: read
     steps:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # changesets needs full history + tags
+      - uses: actions/download-artifact@v4
+        with: { name: dist, path: dist }
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
           registry-url: "https://registry.npmjs.org"
       - run: npm ci --ignore-scripts
+      - name: Verify prebuilt artifact metadata
+        run: node scripts/verify-build-metadata.mjs
       - name: Version packages, publish, and update the Version PR
         uses: changesets/action@v1
         env:
@@ -111,6 +127,16 @@ jobs:
       # we don't duplicate them here to keep release time under 5 min.
       - run: npm run lint
       - run: npm run typecheck
+
+      # workflow_dispatch bumps package.json after the reusable build job has
+      # run; update the metadata's version field to match the version being
+      # published (artifact hashes and build provenance are unchanged).
+      - name: Refresh build metadata version after bump
+        if: github.event_name == 'workflow_dispatch'
+        run: VARIANT=default node scripts/build-metadata.mjs --refresh-version
+
+      - name: Verify prebuilt artifact metadata
+        run: node scripts/verify-build-metadata.mjs
 
       - name: Determine publish version
         id: ver
@@ -161,6 +187,7 @@ jobs:
           files: |
             dist/module.wasm
             dist/module.js
+            dist/build-metadata.json
             dist/index.js
             dist/index.d.ts
             LICENSE

@@ -181,4 +181,45 @@ Botan 3.12.0 + Emscripten 3.1.74.
 
 ## [Unreleased]
 
-n/a
+### Added
+
+- **Incremental streaming message APIs (#50).** `signStream`, `verifyStream`,
+  `encryptStream` and `decryptStream` run the real librnp operations over a
+  lazy `ChunkSource` (synchronous iterable of `Uint8Array` or pull-style
+  `ChunkReader`) and an optional `ChunkSink`. Input is pulled chunk-by-chunk
+  and output is delivered as librnp produces it, keeping memory bounded by
+  the largest chunk and librnp's internal buffers. Each result includes
+  `stats` (chunk/byte counters per direction; detached verification also
+  reports signature input stats). `verifyStream` supports inline and detached
+  verification; `encryptStream` supports public-key and password recipients.
+  All four accept an `AbortSignal` and cancel at the next chunk boundary.
+- **Clear streaming error semantics (#50).** Source/sink failures throw
+  `RnpStreamError` with a `stage` (`"read"` or `"write"`), an rnp result code
+  (`RNP_ERROR_READ`, `RNP_ERROR_WRITE`, or `RNP_ERROR_CANCELLED` when a sink
+  returns `false`), the rejected chunk index where applicable, and the
+  original error as `cause`. Invalid options throw `RnpError` with
+  `RNP_ERROR_BAD_PARAMETERS` before librnp is invoked.
+- **Typed async wrapper (#50).** `AsyncFfi` wraps an `Ffi` in a Promise
+  surface for sign, verify, encrypt and decrypt. Tasks are queued and run one
+  at a time in call order on the shared FFI; a rejected task does not block
+  later ones. `run()` schedules arbitrary synchronous/asynchronous work on
+  the same queue and `idle()` drains it. The wrapper accepts the same
+  options and chunk sources/sinks as the streaming functions.
+- **Reproducible build metadata and package contents (#50).**
+  `scripts/build-metadata.mjs` emits `dist/build-metadata.json` (or
+  `-<variant>`) with the librnp version/commit compiled into the module,
+  Dockerfile toolchain pins, variant feature flags, and size + SHA-256 of
+  every prebuilt artifact. `scripts/verify-build-metadata.mjs` validates the
+  metadata against `dist/` in the build job, release jobs, and
+  `prepublishOnly`. The npm tarball now ships `dist/build-metadata.json` and
+  the worked examples in `docs/examples/`, and excludes the `pqc` / `async`
+  variant artifacts. The changesets release path builds and downloads the
+  prebuilt WASM artifact before publishing.
+- **Docs, examples and tests (#50).** TypeDoc reference covers the streaming
+  and async surfaces with TSDoc examples; new `docs/examples/streaming-and-async.ts`
+  and updated README/API/build documentation; a `docs` CI job builds the
+  TypeDoc reference. Node tests cover incremental pull/push behaviour on
+  large chunked inputs for all four operations, bounded chunk sizes, empty
+  chunks, detached and cleartext modes, source/sink failures, sink
+  cancellation, abort signals, invalid options, async resolution, rejection
+  and queue serialization, and build metadata/package contents.

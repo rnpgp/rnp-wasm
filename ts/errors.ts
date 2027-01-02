@@ -96,6 +96,40 @@ export class RnpSignatureInvalidError extends RnpError {
   }
 }
 
+/** Which side of a streaming operation failed. */
+export type StreamStage = "read" | "write";
+
+/**
+ * Thrown when an incremental streaming source or sink fails or aborts.
+ *
+ * `stage` says whether the failure came from reading input chunks (`"read"`)
+ * or writing output chunks (`"write"`). The original error, when there was
+ * one, is preserved as `cause`. A sink that returns `false` to abort uses
+ * `stage: "write"` with code `RNP_ERROR_CANCELLED`.
+ *
+ * @example
+ * ```ts
+ * try {
+ *   signStream(ffi, { input: chunks, signers: [{ key }] });
+ * } catch (e) {
+ *   if (e instanceof RnpStreamError) {
+ *     console.error(e.stage, e.code, e.cause);
+ *   }
+ * }
+ * ```
+ */
+export class RnpStreamError extends RnpError {
+  constructor(
+    public readonly stage: StreamStage,
+    message: string,
+    code: RnpErrorCode = stage === "read" ? "RNP_ERROR_READ" : "RNP_ERROR_WRITE",
+    options?: ErrorOptions,
+  ) {
+    super(message, code, options);
+    this.name = "RnpStreamError";
+  }
+}
+
 /**
  * Asserts that a numeric rnp result code is RNP_SUCCESS (0).
  * Throws RnpError on any non-zero value.

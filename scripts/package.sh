@@ -29,5 +29,14 @@ if ! "$TSC" -p tsconfig.build.json; then
   exit 1
 fi
 
+# Emit dist/build-metadata[-<variant>].json: the librnp commit/version compiled
+# into the artifact, toolchain pins, feature flags, and SHA-256 of every
+# prebuilt artifact. Deterministic and included in the npm tarball.
+if ! command -v node >/dev/null 2>&1; then
+  echo "ERROR: node is required to emit build metadata" >&2
+  exit 1
+fi
+VARIANT="${VARIANT:-default}" node "${REPO_ROOT}/scripts/build-metadata.mjs"
+
 echo "==> Packaged"
 ls -la dist/

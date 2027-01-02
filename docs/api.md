@@ -190,6 +190,117 @@ decrypt(ffi, dIn, dOut);
 const plaintext = dOut.bytes();
 ```
 
+## Incremental streaming
+
+`signStream`, `verifyStream`, `encryptStream` and `decryptStream` run the real
+librnp operations over a lazy `ChunkSource` and an optional `ChunkSink`. The
+source is pulled one chunk at a time as librnp reads and output chunks are
+delivered as librnp writes, so the whole message is never buffered:
+
+```typescript
+import {
+  signStream, verifyStream, encryptStream, decryptStream,
+  type ChunkReader,
+} from "@rnpgp/rnp";
+
+function* chunks(bytes: Uint8Array, size = 16 * 1024) {
+  for (let off = 0; off < bytes.length; off += size) {
+    yield bytes.subarray(off, off + size);
+  }
+}
+
+// output sink receives transient WASM-heap views — copy to retain them.
+const signed = signStream(ffi, {
+  input: chunks(message),
+  mode: "binary",
+  signers: [{ key: signer, options: { hash: "SHA-256" } }],
+  output: (chunk) => { sink.write(chunk.slice()); },
+});
+console.log(signed.stats.input, signed.stats.output);
+
+// Without `output`, result bytes are collected; inline verify collects
+// verified plaintext into `plaintext`.
+const verified = verifyStream(ffi, { input: chunks(signedBytes) });
+console.log(verified.signatures[0]?.valid, verified.plaintext?.length);
+
+// Detached verification takes the signature as a second chunk source.
+const detached = verifyStream(ffi, {
+  input: chunks(message),
+  signature: chunks(signatureBytes),
+});
+console.log(detached.signatures[0]?.valid, detached.stats.signature);
+
+// Encrypt + decrypt incrementally (password or public-key recipients).
+const encrypted = encryptStream(ffi, {
+  input: chunks(message),
+  recipients: [recipient],
+  cipher: "AES-256",
+  aead: "OCB",
+});
+const decrypted = decryptStream(ffi, { input: encrypted.bytes! });
+
+// Empty chunks are skipped; a Uint8Array input counts as one chunk.
+// A ChunkReader is the pull-style alternative to an iterable.
+let offset = 0;
+const reader: ChunkReader = {
+  read() {
+    if (offset >= bytes.length) return null;
+    const chunk = bytes.subarray(offset, offset + 4096);
+    offset += chunk.length;
+    return chunk;
+  },
+};
+```
+
+Error semantics:
+
+- Source/sink exceptions abort librnp and throw `RnpStreamError` with
+  `stage: "read"` (`RNP_ERROR_READ`) or `stage: "write"` (`RNP_ERROR_WRITE`)
+  and the original error as `cause`.
+- A sink returning `false` aborts with `RnpStreamError`, `stage: "write"`,
+  code `RNP_ERROR_CANCELLED`, and the rejected chunk index in the message.
+- Invalid options throw `RnpError` with code `RNP_ERROR_BAD_PARAMETERS`
+  before any librnp call.
+- `{ signal }` (`AbortSignal`) cancels before start or at the next chunk
+  boundary with `RnpError` code `RNP_ERROR_CANCELLED`.
+- librnp failures surface as `RnpError` with the original error as `cause`.
+
+The low-level `StreamInput.create(ffi, reader)` / `StreamOutput.create(ffi,
+writer)` callbacks remain available for custom readers/writers.
+
+## Async wrapper
+
+`AsyncFfi` wraps an `Ffi` in a typed Promise surface. Tasks run one at a time
+in call order on the underlying FFI, so concurrent async calls cannot
+interleave operations on keyring state; failures reject their own Promise
+without blocking later tasks:
+
+```typescript
+import { AsyncFfi } from "@rnpgp/rnp";
+
+const session = new AsyncFfi(ffi);
+const { bytes: signed } = await session.sign({
+  input: message,
+  signers: [{ key: signer, options: { hash: "SHA-256" } }],
+});
+const { signatures } = await session.verify({ input: signed! });
+
+// Queue synchronous setup or any custom task on the same FFI.
+await session.run((f) => {
+  using input = f.input(keyBytes);
+  f.keyring.load("GPG", input);
+});
+await session.idle();
+```
+
+All four streaming options (`input`, `output`, `signers`/`recipients`,
+`signal`, ...) are accepted, including chunk sources and sinks. Rejections
+carry the same `RnpError` / `RnpStreamError` types as the synchronous
+functions. The WASM call itself remains synchronous; use `WorkerPool` for
+off-main-thread work and the JSPI build variant for awaiting inside
+callbacks. See `docs/examples/streaming-and-async.ts` and the TypeDoc output
+(`npm run docs:build`) for the full typed reference.
+
 ## Key generation
 
 ```typescript
@@ -296,4 +407,6 @@ try {
 }
 ```
 
-Common subclasses: `RnpKeyNotFoundError`, `RnpBadPasswordError`, `RnpSignatureInvalidError`.
+Common subclasses: `RnpKeyNotFoundError`, `RnpBadPasswordError`,
+`RnpSignatureInvalidError`, and `RnpStreamError` (stream read/write/cancel
+failures with `stage` and `cause`).

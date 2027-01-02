@@ -1,7 +1,7 @@
 # @rnpgp/rnp
 
 [![CI](https://img.shields.io/badge/CI-passing-success)](#)
-[![Tests](https://img.shields.io/badge/tests-107%2F107-success)](#)
+[![Tests](https://img.shields.io/badge/tests-131%2F131-success)](#)
 [![License](https://img.shields.io/badge/license-BSD--2--Clause-blue)](./LICENSE)
 [![npm](https://img.shields.io/npm/v/@rnpgp/rnp.svg)](https://www.npmjs.com/package/@rnpgp/rnp)
 
@@ -18,9 +18,9 @@ library) with idiomatic TypeScript bindings. Built on Emscripten 3.1.74
 > is `rnp-wasm` for historical reasons; both refer to the same project.
 
 > **Status:** alpha. Core API surface (Ffi, Keyring, Key, sign/verify,
-> encrypt/decrypt, streaming, packet dump, registries) is stable and
-> covered by tests. Published to npm as `@rnpgp/rnp`; the `pqc` build is
-> built from source for now.
+> encrypt/decrypt, incremental streaming, typed async wrapper, packet dump,
+> registries) is stable and covered by tests. Published to npm as
+> `@rnpgp/rnp`; the `pqc` build is built from source for now.
 
 ## What it does
 
@@ -28,7 +28,9 @@ library) with idiomatic TypeScript bindings. Built on Emscripten 3.1.74
   Ed448/X448, and the post-quantum composites in the `pqc` build)
 - Sign and verify messages (binary, cleartext, detached)
 - Encrypt and decrypt messages (public-key or password-based)
-- Stream bytes in/out via sync callbacks (Asyncify pending)
+- Sign, verify, encrypt and decrypt messages incrementally through lazy
+  chunk sources and sinks (bounded memory), plus a typed Promise-based
+  `AsyncFfi` surface
 - Enumerate signatures, subkeys, UIDs
 - Convert armored ↔ binary
 - Inspect packet structure via JSON dump
@@ -162,37 +164,118 @@ using subOp = GenerateOperation.createSubkey(ffi, alice, "X25519");
 const x25519 = subOp.execute();
 ```
 
-## Streaming
+## Incremental streaming
 
-Sync callbacks; ideal for piping file/socket data through rnp without
-buffering the whole message in memory:
+Message operations read chunks lazily from a `ChunkSource` (a synchronous
+iterable of `Uint8Array` or a pull-style `ChunkReader`) and deliver output
+chunks to a `ChunkSink` as librnp produces them. Memory stays bounded by the
+largest input chunk and librnp's internal buffers — the full message is never
+buffered:
+
+```typescript
+import { signStream, verifyStream } from "@rnpgp/rnp";
+
+function* chunks(bytes: Uint8Array, size = 16 * 1024) {
+  for (let off = 0; off < bytes.length; off += size) {
+    yield bytes.subarray(off, off + size);
+  }
+}
+
+const signed = signStream(ffi, {
+  input: chunks(message),
+  signers: [{ key: signer, options: { hash: "SHA-256" } }],
+  output: (chunk) => { response.write(chunk); },  // copy chunk to retain it
+});
+console.log(signed.stats.input.chunks, "in,", signed.stats.output.chunks, "out");
+
+const verified = verifyStream(ffi, { input: chunks(signedBytes) });
+console.log(verified.signatures[0]?.valid, verified.plaintext?.length);
+```
+
+Pass `output` to stream the result without buffering it; without `output`,
+`signStream` / `encryptStream` / `decryptStream` collect output into `bytes`,
+and `verifyStream` collects verified plaintext into `plaintext`. Detached
+verification takes the signature as a second chunk source:
+
+```typescript
+const result = verifyStream(ffi, {
+  input: chunks(message),
+  signature: chunks(signatureBytes),
+});
+```
+
+`decryptStream` invokes the FFI's password provider when a password is needed
+(a protected secret key or a password-encrypted message). All four operations
+accept `{ signal }` (`AbortSignal`) and cancel at the next chunk boundary with
+`RnpError` code `RNP_ERROR_CANCELLED`.
+
+Error semantics:
+
+- A source or sink that throws aborts the operation and surfaces as
+  `RnpStreamError` (`stage: "read"` with `RNP_ERROR_READ`, or
+  `stage: "write"` with `RNP_ERROR_WRITE`) with the original error as `cause`.
+  A non-`Uint8Array` chunk is a read failure whose `cause` is a `TypeError`.
+- A sink returning `false` aborts deliberately: `RnpStreamError` with
+  `stage: "write"`, code `RNP_ERROR_CANCELLED`, naming the chunk index.
+- Invalid options (no signers, no recipients/passwords, bad input type, an
+  `output` sink with detached verification) throw `RnpError` with code
+  `RNP_ERROR_BAD_PARAMETERS` before touching librnp.
+- librnp failures (wrong key, corrupt ciphertext, ...) surface as `RnpError`
+  with the original error as `cause`.
+
+The low-level callback primitives remain available when you want to wire a
+custom reader/writer directly:
 
 ```typescript
 import { StreamInput, StreamOutput, SignOperation } from "@rnpgp/rnp";
 
-let offset = 0;
 using sIn = StreamInput.create(ffi, (buf) => {
-  const remaining = source.length - offset;
-  if (remaining === 0) return null;  // EOF
-  const n = Math.min(buf.length, remaining);
+  const n = Math.min(buf.length, source.length - offset);
+  if (n === 0) return null;  // EOF
   buf.set(source.subarray(offset, offset + n));
   offset += n;
   return n;
 });
-
-const chunks: Uint8Array[] = [];
 using sOut = StreamOutput.create(ffi, (chunk) => {
   chunks.push(chunk.slice());  // copy — chunk is a transient view
   return true;
 });
-
 using op = SignOperation.create(ffi, sIn, sOut, "binary").addSignature(signer);
 op.execute();
 sOut.finish();
 ```
 
-Async streaming (WHATWG ReadableStream / WritableStream) requires the
-Asyncify build variant — see `RNPWASM_ASYNCIFY=1` in `cmake/Emscripten.cmake`.
+All librnp work runs synchronously inside these functions. Awaiting inside a
+callback (true WHATWG `ReadableStream` / `WritableStream` backpressure) still
+requires the JSPI build variant — see `RNPWASM_ASYNCIFY=1` in
+`cmake/Emscripten.cmake`.
+
+## Async wrapper
+
+`AsyncFfi` wraps an `Ffi` in a typed Promise surface for the message
+operations. Tasks are queued and run one at a time on the underlying FFI, so
+concurrent async calls cannot interleave operations on shared keyring state;
+a rejected task does not block later ones. It is suitable for async
+application code and for worker threads (use `WorkerPool` to move work off
+the main thread; librnp's WASM calls themselves remain synchronous).
+
+```typescript
+import { AsyncFfi } from "@rnpgp/rnp";
+
+const session = new AsyncFfi(ffi);
+const { bytes: signed } = await session.sign({
+  input: chunks(message),
+  signers: [{ key: signer, options: { hash: "SHA-256" } }],
+});
+const { signatures } = await session.verify({ input: signed! });
+
+// Queue synchronous keyring work so it cannot overlap with operations.
+await session.run((f) => {
+  using input = f.input(keyBytes);
+  f.keyring.load("GPG", input);
+});
+await session.idle();
+```
 
 ## API surface
 
@@ -213,6 +296,12 @@ Entry point: `initRnp(opts?: InitOptions): Promise<Rnp>`. From there:
 - `EncryptOperation.create(...).addRecipient(...).execute()`
 - `decrypt(ffi, in, out)` — one-shot (librnp has no op-decrypt API)
 - `GenerateOperation.rsa(...)` / `.ecdsa(...)` / `.eddsa(...)` / `.createSubkey(...)`
+- `signStream(ffi, opts)` / `verifyStream(ffi, opts)` / `encryptStream(ffi, opts)` /
+  `decryptStream(ffi, opts)` — incremental chunk streaming with `ChunkSource`
+  / `ChunkSink` and `stats`
+- `AsyncFfi(ffi)` — typed queued Promise wrapper with `.sign()`, `.verify()`,
+  `.encrypt()`, `.decrypt()`, `.run()`, `.idle()`
+- `RnpStreamError` — read/write/cancel stream failures with `stage` and `cause`
 
 Operations follow TC39 explicit-resource-management — wrap in `using` for
 automatic cleanup:
@@ -382,7 +471,7 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" rnp-wasm:local \
 
 ### Build pipeline
 
-`scripts/build.sh` orchestrates three stages:
+`scripts/build.sh` orchestrates four stages:
 
 1. `scripts/build-deps.sh` — Botan 3.14.1 + json-c 0.17 from source via
    `emconfigure`; zlib + bzip2 via Emscripten ports
@@ -391,6 +480,9 @@ docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" rnp-wasm:local \
    `ENABLE_PQC=ON` for the `pqc` variant
 3. `scripts/build-bindings.sh` — Embind C++ bindings + final link to
    `dist/module.{wasm,js}` + `dist/features.json`
+4. `scripts/package.sh` — compiles the TypeScript wrapper and emits
+   `dist/build-metadata.json` (librnp version/commit, toolchain pins,
+   feature flags, artifact sizes and SHA-256s)
 
 ### Architecture notes (load-bearing details)
 
@@ -415,14 +507,19 @@ npm test                 # vitest, Node + WASM
 npm run test:browser     # Playwright, chromium/firefox/webkit
 npm run typecheck        # tsc --noEmit
 npm run lint             # ESLint 9 flat config
+npm run docs:build       # TypeDoc API reference → docs/api/
 ```
 
-107 tests: 89 core tests covering lifecycle, registry, security profile,
+131 tests: 113 core tests covering lifecycle, registry, security profile,
 bytes, keyring, key, sign-verify (4 modes), encrypt-decrypt (public-key +
 password-based), generate (RSA/ECDSA/EDDSA/X25519-subkey), dump, signature
 inspection, password-provider, key-enumeration, armor, iterator, key-equality,
-key-export, streaming and negative paths, plus 18 post-quantum tests that run
-against the `pqc` build (`RNPWASM_VARIANT=pqc npm test`).
+key-export, streaming, incremental streaming operations (large chunked input,
+incremental pull/push ordering, error/cancel/abort paths), the `AsyncFfi`
+wrapper (Promises, rejections, queue serialization), build metadata and
+package contents, and negative paths, plus 18 post-quantum tests that run
+against the `pqc` build (`RNPWASM_VARIANT=pqc npm test`). The TypeDoc API
+reference is built by `npm run docs:build`.
 
 ## Project structure
 
@@ -431,17 +528,19 @@ rnp-wasm/
 ├── src/cpp/             Embind C++ bindings (18 modules)
 │   ├── bindings/        One .cpp per rnp feature area
 │   └── handle.h         RAII template for rnp opaque handles
-├── ts/                  TypeScript wrapper (operations, registries, providers)
+├── ts/                  TypeScript wrapper (operations, streaming, async, registries)
 ├── third-party/
 │   ├── rnp/             librnp (git submodule, pinned to v0.19.0-rc.1)
 │   └── patches/         Source patches for rnp
-├── scripts/             build.sh, build-deps.sh, build-rnp.sh, build-bindings.sh
+├── scripts/             build.sh, build-deps.sh, build-rnp.sh, build-bindings.sh,
+│                        package.sh, build-metadata.mjs, verify-build-metadata.mjs
 ├── cmake/               Emscripten.cmake, ImportedLib.cmake
 ├── test/node/           vitest test suite
 ├── test/browser/        Playwright smoke tests + harness
-├── docs/                API reference (typedoc), worked examples
+├── docs/                API reference (typedoc), worked examples (shipped with the package)
 ├── Dockerfile           Reproducible build image
-└── dist/                Generated: module.{wasm,js}, index.{js,d.ts}, features.json
+└── dist/                Generated: module.{wasm,js}, index.{js,d.ts}, features.json,
+                         build-metadata.json
 ```
 
 ## Optional features
@@ -453,8 +552,11 @@ rnp-wasm/
   webpack 5+).
 - **Async (JSPI) variant**: `dist/module-async.{js,wasm}` is built with
   `scripts/build.sh --async`. Supports `async` password providers and
-  streaming. Excluded from the npm tarball by default (~10 MB); install
-  from source or wait for a dedicated `@rnpgp/rnp-async` package.
+  awaiting inside streaming callbacks. Excluded from the npm tarball by
+  default (~10 MB); install from source or wait for a dedicated
+  `@rnpgp/rnp-async` package. The typed `AsyncFfi` wrapper in the default
+  build returns Promises and serializes FFI access but does not suspend a
+  running librnp call.
 - **Post-quantum variant**: `scripts/build.sh --variant pqc` adds the
   ML-KEM, ML-DSA and SLH-DSA modules and builds librnp with `ENABLE_PQC=ON`,
   emitted as `dist/module-pqc.{js,wasm}`. See "Post-quantum cryptography"
@@ -462,12 +564,32 @@ rnp-wasm/
 
 ## Release flow
 
-Releases publish to npm from `.github/workflows/release.yml`. Two ways to cut a release:
+Releases publish to npm from `.github/workflows/release.yml`. Three paths:
 
-1. **Tag push** — `git tag v0.1.2 && git push origin v0.1.2`
-2. **Actions UI** — https://github.com/rnpgp/rnp-wasm/actions/workflows/release.yml →
+1. **Changesets** — merge a changeset to `main`; the changesets job opens a
+   Version Packages PR. Merging that PR publishes with `changeset publish`.
+2. **Tag push** — `git tag v0.1.2 && git push origin v0.1.2`
+3. **Actions UI** — https://github.com/rnpgp/rnp-wasm/actions/workflows/release.yml →
    Run workflow → enter version. The workflow bumps `package.json`, publishes,
    and pushes the tag.
+
+Every path builds the prebuilt WASM artifacts first with the reusable build
+job (the changesets path builds on `main` and hands `dist/` to the publish
+job). The npm tarball ships:
+
+- `dist/module.wasm` + `dist/module.js` (prebuilt default variant) and the
+  compiled TypeScript entry points and declarations;
+- `dist/build-metadata.json` — reproducible build metadata: librnp version
+  and commit compiled into the module, Dockerfile toolchain pins (Emscripten,
+  Botan, json-c, zlib, bzip2), variant feature flags, and size + SHA-256 of
+  every emitted artifact;
+- `docs/examples/` — worked TypeScript examples, including
+  `streaming-and-async.ts`.
+
+`scripts/package.sh` emits the metadata; `scripts/verify-build-metadata.mjs`
+is run in the build job, before publish, and from `prepublishOnly` to reject
+a tarball whose artifact hashes or metadata do not match. The `pqc` and
+`async` variant modules are excluded from the default tarball.
 
 Both paths run lint + typecheck before publishing, then create a GitHub
 Release with auto-generated notes.
